@@ -12,7 +12,7 @@ The database stores three things:
 | `saved_groups` | A user's saved, named and ranked groups: room groups (1.1) and curriculum and course groups (1.3). | The owner (`auth.uid()`). |
 | `searches` | One search: a snapshot of every input (rooms, complexity weights, event type, nested time windows, curricula, CSV file name) and its status and result. | The owner creates it; the server code writes the status and the result. |
 
-Lists, rankings and the nested time intervals are `jsonb` inside these rows. Data that changes often in ASIO (room bookings, class times) and the curriculum and course catalogue are not stored; the scraper reads them live.
+Lists, rankings and the nested time intervals are `jsonb` inside these rows. Data that changes often in ASIO (room bookings, class times) and the curriculum and course catalogue are not stored in the database; the scraper reads them live and caches them for a short time outside the database (#16).
 
 ## 2. Requirements coverage
 
@@ -347,7 +347,7 @@ The database only checks that `result` is a JSON object; its content belongs to 
 | `saved_groups` | The user, through the frontend (directly with RLS or through backend Server Actions, backend decision). |
 | `searches` inputs | The user (1.1–1.3) and the backend (1.4: parsed CSV into `time_windows`, `csv_filename`). |
 | `searches.status`, `result`, `error` | The backend with the service role, after the scraper and the solver run. |
-| Bookings and class times | ASIO, read live by the scraper; not stored. |
+| Bookings and class times | ASIO, read live by the scraper; not stored in the database. Cached across searches per (resource, ISO week) with a short TTL of about 5–15 min (decided in #16: "use caching"; TTL **Unconfirmed**). |
 | Curriculum and course catalogue | ASIO, read live by the scraper (**Unconfirmed**); only the user's choices are stored. |
 | Default complexity weights, semester start | Code constants or environment variables: weights `PLACEHOLDER(#22)`, semester start `PLACEHOLDER(#20)`. |
 
