@@ -1,0 +1,117 @@
+# Solver for the time and room matching
+
+Status: decided in #16. Implemented in #22 (matching) and #23 (search endpoint).
+Sources: `[REQUIREMENT]` quotes an issue or the team task description, `[DECISION #16]` is the user's answer recorded there, `[UNCONFIRMED #16]` is Claude's choice, open to change (Standing rule 10), `[AUDIT]` names the agent report it comes from.
+
+## Decision
+
+Google OR-Tools CP-SAT chooses the best room and start time. It runs in one small Python Vercel Function next to the Next.js app. Everything else stays in TypeScript.
+
+- `[REQUIREMENT #16]` "Google OR tools kirjutab 1 parima aja ja ruumi kombinatsiooni backendi ja see saadetakse vastusena frontendi."
+- `[DECISION #16]` "explicitly use an OR solver", "Google OR-Tools CP-SAT", "yes, allow Python for the solver only", "approve, fail with clear error, write the issue for the database role".
+
+## The model
+
+One search chooses exactly one pair (room `r`, start `t`) for an event of `duration_minutes` = `d`.
+
+**Candidates** `[UNCONFIRMED #16]`
+
+- Rooms: the search's `room_items`, rank `i` from 0 to `n − 1`.
+- Starts: every 15 minutes inside each range without slots, from `range.start` to `range.end − d`. Overlapping ranges are merged first. A range with slots offers only its slots, each an exact start `[slot.start, slot.start + d)`; a slot must be at least `d` long. The 15-minute step is the same in UTC and in Tallinn local time, because the offset is a whole number of hours.
+
+**Hard constraints** (a pair that breaks one is never sent to the solver)
+
+- The room has no ASIO booking overlapping `[t, t + d)`.
+- `rooms.capacity ≥ attendees`, when `attendees` is given.
+- `[t, t + d)` lies inside one of the user's ranges.
+- The room's complexity weight is above 0 `[UNCONFIRMED #16]`.
+
+**Objective**, lexicographic, in this order `[UNCONFIRMED #16]`
+
+| Tier | Goal | Depends on | Definition |
+|---|---|---|---|
+| 1. Clash cost | min | start | Sum of rank weights `K − k` of the chosen curricula (or their chosen courses) with a class overlapping `[t, t + d)`; `k` from 0 for `K` curricula. 0 without curricula. |
+| 2. Room fit | max | room | `round(100 × weight) × (n − i)`: complexity weight times rank factor, kept as an integer. |
+| 3. Start | min | start | Earliest start. |
+| 4. Room rank | min | room | `i`. |
+
+The tiers give a unique optimum, so the result is deterministic.
+
+**Output** (data model 5.5, `SearchResult` port)
+
+- `best`: the chosen pair, or `null` when no pair is feasible.
+- `unsuitable_groups`: the chosen curricula (or courses) whose classes overlap `best`, with those classes as `conflicts`.
+- `score` for display: room fit (0–1) × (1 − clash cost / total of all rank weights) `[UNCONFIRMED #16]`.
+
+## Where each part runs
+
+```mermaid
+flowchart LR
+  A[Route Handler or Server Action<br/>#23, runs in after()] --> B[ASIO scraper + cache<br/>#21]
+  B --> C[Candidates, hard constraints,<br/>clash costs, pruning<br/>TypeScript #22]
+  C -->|columnar JSON, shared secret| D[Python Vercel Function<br/>OR-Tools CP-SAT]
+  D -->|chosen indices| C
+  C --> E[searches.status / result]
+```
+
+- **TypeScript:** reading the search, scraping and caching, candidates, hard constraints, clash costs, pruning, and checking the solver's answer (the chosen pair must be one that was sent; TypeScript recomputes the score).
+- **Python:** only the CP-SAT model and solve, about 50–80 lines, a plain handler with no web framework `[UNCONFIRMED #16]`.
+- **Ports and adapters:** a `SolverPort` in TypeScript with an HTTP adapter for Python. Plain enumeration in TypeScript is the stub adapter and the test oracle, never a production fallback `[DECISION #16]`.
+
+## Pruning before the solver `[AUDIT performance-analyst, #16]`
+
+Up to 200 rooms × 20k starts is 4 million pairs: too large for the 4.5 MB request limit and for CP-SAT's memory. TypeScript drops pairs that are worse than another pair on every tier, so the optimum is never lost:
+
+1. Per room, keep a start only if its clash cost is lower than at every earlier free start of that room.
+2. Per start, keep only the rooms on the Pareto front of (fit, rank).
+
+The estimate is about 10k pairs left. More than 100k pairs after pruning fails the search with a clear error `[UNCONFIRMED #16]`.
+
+## Solving `[AUDIT performance-analyst, #16]`
+
+- One Boolean per pair, `AddExactlyOne`.
+- One solve per tier, each fixing the previous tier's optimum and starting from its solution as a hint. A single weighted objective could overflow 64-bit integers at these sizes.
+- `num_workers = 1`: the function has about one vCPU, and one worker keeps ties deterministic.
+- Complexity weights become integers with `Math.round(w * 100)`, never `w * 100`.
+
+## Limits and failure `[UNCONFIRMED #16]`
+
+| Constant | Value |
+|---|---|
+| Day length | ≤ 25 h |
+| Search horizon | ≤ about 26 ASIO fetch weeks |
+| Candidate starts | ≤ about 20k |
+| Pairs after pruning | ≤ 100k |
+| Solver budget, including cold start | about 15 s |
+| Internal search deadline | about 100 s, below the frontend's 120 s give-up |
+
+A cap exceeded, a solver error or a solver timeout sets `status = failed` with a clear `error` `[DECISION #16]`.
+
+## ASIO and caching
+
+- `[DECISION #16]` "use caching, scraping is allowed". Recorded in #5.
+- ASIO data is cached across searches per (resource, ISO week) with a short TTL of about 5–15 min `[UNCONFIRMED #16]`. Requests are deduplicated within a search.
+- Fetching from ASIO, not the solver, is the expected bottleneck `[AUDIT performance-analyst, #16]`. Rooms are filtered by capacity and weight before fetching, and only weeks containing candidate starts are fetched.
+
+## Testing
+
+- TypeScript only (`CLAUDE.md` Stack). A contract test sends random and boundary instances to the Python solver and checks that its pair equals the enumeration oracle's pair: no pairs, one pair, ties, weights 0.00, 0.01 and 1.00, the caps.
+- A second test checks that pruning never changes the oracle's answer.
+- The test fails, never skips, when Python is missing. CI runs it after #45.
+
+## Alternatives considered `[AUDIT library-auditor and performance-analyst, #16]`
+
+| Option | Outcome |
+|---|---|
+| Plain TypeScript enumeration | Exact and fastest, but not an OR solver. Kept as the test oracle. |
+| `highs`, `glpk.js` (WebAssembly MIP) | Not chosen. `glpk.js` is GPL-3.0. |
+| `javascript-lp-solver`, `yalps` (pure JS) | Not chosen. |
+| `node_or_tools` | Routing only, native module. Rejected. |
+| All matching in Python | Duplicates types and validation; raw intervals may exceed 4.5 MB. Rejected. |
+| Solver on a separate host | Only if the Python bundle does not fit Vercel's limit. New infrastructure, needs approval again. |
+
+## Open items
+
+- #45 (Database & quality): Python in CI, Vercel Python runtime, region, `maxDuration`, shared secret, preview protection, and the measured bundle size. OR-Tools with its dependencies is estimated at 170–240 MB, close to Vercel's Python function size limit.
+- #22: run `library-auditor` on the Python handler and the OR-Tools version pin before writing the code (Standing rule 7).
+- #23: document the `searches.status` state machine (`pending → running → done / failed`) in `docs/automata/`.
