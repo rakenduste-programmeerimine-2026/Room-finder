@@ -30,6 +30,16 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
+      # The OR-Tools solver (api/solve.py) is the only Python; its contract
+      # test runs in `npm test` and fails without it (#16, #22).
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+
+      - name: Install solver dependencies
+        run: pip install -r requirements.txt
+
       - name: Install dependencies
         run: npm ci
 

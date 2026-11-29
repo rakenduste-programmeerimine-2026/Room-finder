@@ -83,6 +83,20 @@ ja seed'i PGlite'is (Postgres mälus, `tests/db/supabase-stub.sql` asendab
 Supabase'i rolle ja `auth.uid()`). Dockerit ega päris Supabase'i pole vaja;
 testid jooksevad ka CI-s.
 
+### Pythoni lahendaja (OR-Tools)
+
+Aja ja ruumi valib Google OR-Tools CP-SAT failis `api/solve.py` – projekti ainus
+Python ([`docs/matching/solver.md`](docs/matching/solver.md)). `npm test` käivitab selle
+lepingutesti, mis **ebaõnnestub ilma Pythoni ja OR-Toolsita**. Seadista üks kord:
+
+```bash
+py -3.14 -m venv .venv          # macOS/Linux: python3.14 -m venv .venv
+.venv/Scripts/python -m pip install -r requirements.txt   # macOS/Linux: .venv/bin/python
+```
+
+Test leiab Pythoni järjekorras: keskkonnamuutuja `SOLVER_PYTHON`, siis `.venv`, siis
+`python3`. CI paigaldab Pythoni ise.
+
 ## Skriptid
 
 | Käsk                    | Mida teeb                         |

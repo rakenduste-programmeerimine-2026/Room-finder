@@ -44,3 +44,7 @@ next-env.d.ts
 # Claude Code: personal settings and uncommitted experiments
 .claude/settings.local.json
 /experiments/
+
+# Python solver (api/solve.py)
+.venv/
+__pycache__/
