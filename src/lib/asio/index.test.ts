@@ -27,7 +27,7 @@ describe("createAsioSearch", () => {
   it("loads a week through the cache with a 2-hour lifetime", async () => {
     const { createAsioSearch } = await import("./index");
     const bookings = await createAsioSearch().week({ kind: "room", id: "9001" }, MONDAY);
-    expect(bookings).toEqual([{ id: "1", start: "2026-11-09T08:15:00Z", end: "2026-11-09T09:45:00Z", course: "DEM6001.DT" }]);
+    expect(bookings).toEqual([{ id: "1", start: "2026-11-09T08:15:00Z", end: "2026-11-09T09:45:00Z", courses: ["DEM6001.DT"] }]);
     expect(fetch.mock.calls[0][0]).toContain("kt=tila&ctila=9001&av=261109261115261109");
     expect(cacheLife).toHaveBeenCalledWith({ stale: 7200, revalidate: 7200, expire: 7200 });
   });

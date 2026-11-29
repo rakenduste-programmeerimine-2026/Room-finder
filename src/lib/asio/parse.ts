@@ -25,7 +25,7 @@ const MARKER = /kal_selaus\.php\?func=kv_uusi&pvm=/g;
  */
 const TIME = />\s*(\d{1,2}):([0-5]\d)\s*-\s*(\d{1,2}):([0-5]\d)\s*<br\s*\/?>/;
 /** A course code such as "IFI6227.DT"; `\b` would not see Õ, Ä, Ö or Ü as letters. */
-const COURSE = /(?<![\p{L}\d])[A-ZÕÄÖÜ]{2,4}\d{4}\.[A-Z]{2}(?![\p{L}\d])/u;
+const COURSE = /(?<![\p{L}\d])[A-ZÕÄÖÜ]{2,4}\d{4}\.[A-Z]{2}(?![\p{L}\d])/gu;
 /** ASIO's cancelled-event pseudo-rooms: "JÄÄB_ÄRA", "JÄÄB**ÄRA", "JÄÄB::ÄRA" and the like. */
 const CANCELLED_ROOM = /JÄÄB[_*+:-]{1,2}ÄRA/;
 
@@ -67,7 +67,7 @@ export function parseWeek(html: string, monday: LocalDate): AsioBooking[] {
     const shown = `${time[1]}:${time[2]} - ${time[3]}:${time[4]}`;
     if (!start || !end || end <= start) throw layout(`booking ${id} has the time ${shown}`);
     const text = inner.replace(/<[^>]*>/g, " ");
-    bookings.set(id, { id, start, end, course: COURSE.exec(text)?.[0] ?? null });
+    bookings.set(id, { id, start, end, courses: [...new Set(text.match(COURSE) ?? [])] });
   }
 
   if (matched !== (html.match(MARKER) ?? []).length) throw layout("a booking could not be read");

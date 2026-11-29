@@ -9,7 +9,7 @@ const MONDAY = "2026-11-09";
 function setup(options: { budget?: number; deadlineMs?: number } = {}) {
   let clock = 0;
   const week = vi.fn(async (resource: AsioResource, monday: string, fresh: boolean): Promise<AsioBooking[]> => [
-    { id: `${resource.id}-${monday}-${fresh}`, start: "2026-11-09T08:15:00Z", end: "2026-11-09T09:45:00Z", course: null },
+    { id: `${resource.id}-${monday}-${fresh}`, start: "2026-11-09T08:15:00Z", end: "2026-11-09T09:45:00Z", courses: [] },
   ]);
   const rooms = vi.fn(async () => []);
   const source = createSearchSource({ week, rooms }, { ...options, now: () => clock });

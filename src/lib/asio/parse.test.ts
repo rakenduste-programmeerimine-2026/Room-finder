@@ -26,14 +26,14 @@ describe("parseWeek", () => {
   it("reads the date, Tallinn times as UTC, the id and the course", () => {
     const html = page("2026-11-09", booking({ date: "2026-11-09", time: "10:15 - 13:45", id: "1" }));
     expect(parseWeek(html, "2026-11-09")).toEqual([
-      { id: "1", start: "2026-11-09T08:15:00Z", end: "2026-11-09T11:45:00Z", course: "DEM6001.DT" },
+      { id: "1", start: "2026-11-09T08:15:00Z", end: "2026-11-09T11:45:00Z", courses: ["DEM6001.DT"] },
     ]);
   });
 
   it("keeps a booking without a course code, with off-grid times", () => {
     const html = page("2026-11-09", booking({ date: "2026-11-12", time: "9:00 - 21:00", id: "2", text: "Demo konverents" }));
     expect(parseWeek(html, "2026-11-09")).toEqual([
-      { id: "2", start: "2026-11-12T07:00:00Z", end: "2026-11-12T19:00:00Z", course: null },
+      { id: "2", start: "2026-11-12T07:00:00Z", end: "2026-11-12T19:00:00Z", courses: [] },
     ]);
   });
 
@@ -174,17 +174,25 @@ function groupBooking(o: { date: string; time: string; id: string; text?: string
 
 describe("parseWeek, cases found by the test audit", () => {
   it.each([
-    ["ÕIG1234.DT Demo õigus", "ÕIG1234.DT"],
-    ["ÄRI6001.YM Demo äri", "ÄRI6001.YM"],
-    ["ÖKO6001.LT Demo", "ÖKO6001.LT"],
-    ["ÜLD6001.HT Demo", "ÜLD6001.HT"],
-    ["DT6001.DT kahetäheline", "DT6001.DT"],
-    ["ABCDE1234.DT viis tähte", null],
-    ["DEM6001.dt väiketähed", null],
-    ["xDEM6001.DT kleebitud", null],
-  ])("reads the course of %j as %j", (text, course) => {
+    ["ÕIG1234.DT Demo õigus", ["ÕIG1234.DT"]],
+    ["ÄRI6001.YM Demo äri", ["ÄRI6001.YM"]],
+    ["ÖKO6001.LT Demo", ["ÖKO6001.LT"]],
+    ["ÜLD6001.HT Demo", ["ÜLD6001.HT"]],
+    ["DT6001.DT kahetäheline", ["DT6001.DT"]],
+    ["ABCDE1234.DT viis tähte", []],
+    ["DEM6001.dt väiketähed", []],
+    ["xDEM6001.DT kleebitud", []],
+    // A shared lecture: every code, in page order, each once.
+    ["DEM6002.DT Demo / DEM6001.YM Demo (ühine loeng)", ["DEM6002.DT", "DEM6001.YM"]],
+    ["DEM6001.DT, DEM6003.DT ja DEM6001.DT", ["DEM6001.DT", "DEM6003.DT"]],
+  ])("reads the courses of %j as %j", (text, courses) => {
     const html = page("2026-11-09", booking({ date: "2026-11-09", time: "10:15 - 11:45", id: "1", text }));
-    expect(parseWeek(html, "2026-11-09")[0].course).toBe(course);
+    expect(parseWeek(html, "2026-11-09")[0].courses).toEqual(courses);
+  });
+
+  it("reads the courses of a shared lecture on a group page too", () => {
+    const html = page("2026-11-09", groupBooking({ date: "2026-11-09", time: "10:15 - 11:45", id: "1", text: "DEM6001.DT Demo, DEM6002.HT Demo" }));
+    expect(parseWeek(html, "2026-11-09")[0].courses).toEqual(["DEM6001.DT", "DEM6002.HT"]);
   });
 
   it("takes the time from its own line, not from the course name", () => {

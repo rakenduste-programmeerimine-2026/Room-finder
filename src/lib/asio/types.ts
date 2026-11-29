@@ -20,8 +20,12 @@ export type AsioBooking = {
   id: string;
   start: UtcInstant;
   end: UtcInstant;
-  /** The course code, e.g. "DEM6001.DT", or null for a non-course booking. */
-  course: string | null;
+  /**
+   * Every course code in the booking, e.g. ["DEM6001.DT"], in page order and
+   * without repeats: a shared lecture may list several, and a booking that is
+   * not a class lists none (#21 Decisions: "assume both are possible").
+   */
+  courses: string[];
 };
 
 /** A room in ASIO's room list. */
