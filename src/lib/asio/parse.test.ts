@@ -1,0 +1,166 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import { parseRoomList, parseWeek } from "./parse";
+
+// Synthetic fixtures (#21 Decisions: "Synthetic only"): ASIO's markup, made-up DEMO- content.
+const yymmdd = (date: string) => date.slice(2).replaceAll("-", "");
+
+function booking(o: { date: string; time: string; id: string; room?: string; text?: string; groups?: number; after?: string }) {
+  const tooltip = Array.from(
+    { length: o.groups ?? 1 },
+    (_, i) => `<font onmouseover="return overlib('<div align=&quot;center&quot;><b>DEMO õppekava ${i}</b></div>', WIDTH, 250, ABOVE, CENTER);" onmouseout="return nd();">DEMO-${i}</font>`,
+  ).join(", ");
+  return `<td rowspan="8" bgcolor="#ff9090" width="85" class="clear cvar cmb cmbp" data-ids="${o.id}">
+<table cellspacing="0"  border="0" cellpadding="2" width="85"><tr><td style="font-size:10px;">
+<span><table class=vtbl wg=210 width="100%" bgcolor="#CCFFCC"><tr><td><span><div><a  href="javascript:void(null);" onclick="window.open('../kokvar/kal_selaus.php?func=kv_uusi&pvm=${yymmdd(o.date)}&tila=${o.room ?? "9001"}&varaus=${o.id}&blokit=&guest=intranet%2Ftu&minimal=1&lang=est&ss_ttkal=&guest=intranet%2Ftu&rz=1','','width=900,height=720');"><font color="#404060"><b>${tooltip}: ${o.text ?? "DEM6001.DT Demo aine"}</b><br/>${o.time}<br/></font></a>${o.after ?? "DEMO-101,<br/>DEMO-102"}<br/>Demo Õppejõud</span></td></tr></table></span></td></tr></table></td>`;
+}
+
+const page = (monday: string, ...cells: string[]) => {
+  const sunday = new Date(Date.parse(monday) + 6 * 86_400_000).toISOString().slice(0, 10);
+  return `<html><head><title>ASIO EduERP v15.50</title></head><body>
+<a href="/asio/kalenterit2/index.php?kt=lk&av=${yymmdd(monday)}${yymmdd(sunday)}${yymmdd(monday)}&guest=intranet%2Ftu">x</a>
+<table class="cal">${cells.join("\n")}</table></body></html>`;
+};
+
+describe("parseWeek", () => {
+  it("reads the date, Tallinn times as UTC, the id and the course", () => {
+    const html = page("2026-11-09", booking({ date: "2026-11-09", time: "10:15 - 13:45", id: "1" }));
+    expect(parseWeek(html, "2026-11-09")).toEqual([
+      { id: "1", start: "2026-11-09T08:15:00Z", end: "2026-11-09T11:45:00Z", course: "DEM6001.DT" },
+    ]);
+  });
+
+  it("keeps a booking without a course code, with off-grid times", () => {
+    const html = page("2026-11-09", booking({ date: "2026-11-12", time: "9:00 - 21:00", id: "2", text: "Demo konverents" }));
+    expect(parseWeek(html, "2026-11-09")).toEqual([
+      { id: "2", start: "2026-11-12T07:00:00Z", end: "2026-11-12T19:00:00Z", course: null },
+    ]);
+  });
+
+  it("keeps two bookings at the same time, sorted, and a booking listing many groups", () => {
+    const html = page(
+      "2026-11-09",
+      booking({ date: "2026-11-10", time: "12:15 - 15:45", id: "20", groups: 40 }),
+      booking({ date: "2026-11-09", time: "12:15 - 15:45", id: "11" }),
+      booking({ date: "2026-11-09", time: "12:15 - 15:45", id: "10", room: "9002" }), // another first room
+    );
+    expect(parseWeek(html, "2026-11-09").map((b) => b.id)).toEqual(["10", "11", "20"]);
+  });
+
+  it("reads a booking that appears twice once", () => {
+    const cell = booking({ date: "2026-11-09", time: "10:15 - 11:45", id: "1" });
+    expect(parseWeek(page("2026-11-09", cell, cell), "2026-11-09")).toHaveLength(1);
+  });
+
+  it("skips a cancelled event, whether its room is listed after the link (room page) or in it (group page)", () => {
+    const html = page(
+      "2026-11-09",
+      booking({ date: "2026-11-09", time: "10:15 - 11:45", id: "1", after: "JÄÄB_ÄRA" }),
+      booking({ date: "2026-11-09", time: "12:15 - 13:45", id: "2", text: "DEM6001.DT Demo aine</b><br/>JÄÄB**ÄRA <b>" }),
+      booking({ date: "2026-11-09", time: "14:15 - 15:45", id: "3", after: "DEMO-101,<br/>JÄÄB::ÄRA" }),
+      booking({ date: "2026-11-09", time: "16:15 - 17:45", id: "4", text: "DEM6001.DT Jääb ära kohtumine" }),
+    );
+    expect(parseWeek(html, "2026-11-09").map((b) => b.id)).toEqual(["4"]);
+  });
+
+  it("returns an empty week", () => {
+    expect(parseWeek(page("2026-10-26"), "2026-10-26")).toEqual([]);
+  });
+
+  it("converts across the autumn change (Sunday 2026-10-25)", () => {
+    const html = page(
+      "2026-10-19",
+      booking({ date: "2026-10-24", time: "10:15 - 11:45", id: "1" }),
+      booking({ date: "2026-10-25", time: "10:15 - 11:45", id: "2" }),
+    );
+    expect(parseWeek(html, "2026-10-19").map((b) => b.start)).toEqual([
+      "2026-10-24T07:15:00Z", // summer time, UTC+3
+      "2026-10-25T08:15:00Z", // winter time, UTC+2
+    ]);
+  });
+
+  it("converts across the spring change (Sunday 2027-03-28) and a booking ending at midnight", () => {
+    const html = page(
+      "2027-03-22",
+      booking({ date: "2027-03-27", time: "22:00 - 24:00", id: "1" }),
+      booking({ date: "2027-03-28", time: "10:15 - 11:45", id: "2" }),
+    );
+    expect(parseWeek(html, "2027-03-22")).toMatchObject([
+      { start: "2027-03-27T20:00:00Z", end: "2027-03-27T22:00:00Z" },
+      { start: "2027-03-28T07:15:00Z", end: "2027-03-28T08:45:00Z" },
+    ]);
+  });
+
+  it.each([
+    ["another week's page", page("2026-11-16"), "Unexpected ASIO page: not the calendar week of 2026-11-09"],
+    ["a page that is not ASIO", "<html>Service unavailable</html>", "not the calendar week"],
+    ["a booking on the next Monday", page("2026-11-09", booking({ date: "2026-11-16", time: "10:15 - 11:45", id: "1" })), "outside the week"],
+    ["a booking on the Sunday before", page("2026-11-09", booking({ date: "2026-11-08", time: "10:15 - 11:45", id: "1" })), "outside the week"],
+    ["a booking without a time", page("2026-11-09", booking({ date: "2026-11-09", time: "kogu päev", id: "1" })), "has no time"],
+    ["minutes over 59", page("2026-11-09", booking({ date: "2026-11-09", time: "10:75 - 11:45", id: "1" })), "has no time"],
+    ["an end past midnight", page("2026-11-09", booking({ date: "2026-11-09", time: "22:00 - 24:30", id: "1" })), "has the time 22:00 - 24:30"],
+    ["an hour of 25", page("2026-11-09", booking({ date: "2026-11-09", time: "25:00 - 25:30", id: "1" })), "has the time"],
+    ["an end before the start", page("2026-11-09", booking({ date: "2026-11-09", time: "13:45 - 10:15", id: "1" })), "has the time 13:45 - 10:15"],
+    ["an empty booking", page("2026-11-09", booking({ date: "2026-11-09", time: "10:15 - 10:15", id: "1" })), "has the time 10:15 - 10:15"],
+    ["a booking link that is never closed", page("2026-11-09", booking({ date: "2026-11-09", time: "10:15 - 11:45", id: "1" }).replace("</a>", "")), "could not be read"],
+  ])("rejects %s", (_, html, message) => {
+    expect(() => parseWeek(html, "2026-11-09")).toThrow(message);
+  });
+
+  it("reads the week's first and last minute: Monday 00:00 and Sunday 24:00", () => {
+    const html = page(
+      "2026-11-09",
+      booking({ date: "2026-11-09", time: "00:00 - 01:30", id: "1" }),
+      booking({ date: "2026-11-15", time: "22:30 - 24:00", id: "2" }),
+    );
+    expect(parseWeek(html, "2026-11-09")).toMatchObject([
+      { start: "2026-11-08T22:00:00Z", end: "2026-11-08T23:30:00Z" },
+      { start: "2026-11-15T20:30:00Z", end: "2026-11-15T22:00:00Z" },
+    ]);
+  });
+
+  it("reads a booking text just under the length cap, and not one over it", () => {
+    const cell = (padding: number) =>
+      booking({ date: "2026-11-09", time: "10:15 - 11:45", id: "1" }).replace("</a>", " ".repeat(padding) + "</a>");
+    // The text between the link's ">" and "</a>" may be at most 20,000 characters.
+    const textLength = (html: string) => html.slice(html.indexOf("');\">") + 5, html.indexOf("</a>")).length;
+    const room = 20_000 - textLength(cell(0));
+    expect(textLength(cell(room))).toBe(20_000);
+    expect(parseWeek(page("2026-11-09", cell(room)), "2026-11-09")).toHaveLength(1);
+    expect(() => parseWeek(page("2026-11-09", cell(room + 1)), "2026-11-09")).toThrow("could not be read");
+  });
+
+  it("rejects a time skipped by the spring change", () => {
+    const html = page("2027-03-22", booking({ date: "2027-03-28", time: "03:15 - 04:45", id: "1" }));
+    expect(() => parseWeek(html, "2027-03-22")).toThrow("has the time 03:15 - 04:45");
+  });
+});
+
+const roomLink = (id: string, title: string, code: string) =>
+  `<td><a href="/asio/kalenterit2/index.php?kt=tila&amp;av=261123261129261129&amp;laji=%25%7C%7C%25&amp;guest=intranet%2Ftu&amp;lang=est&amp;ss_ttkal=&ctila=${id}" title="${title}"  class="l_browsing" >${code}</a><small title="Ruumi mahutavus"> [35]</small></td>`;
+
+describe("parseRoomList", () => {
+  const html = [
+    roomLink("1", "Arvutiklass* (35)", "DEMO-406"),
+    roomLink("2", "Seminariruum (25)", "DEMO-006"),
+    roomLink("3", "Ruum*", "DEMO-046"),
+    roomLink("4", "Auditoorium (0)", "DEMO-000"),
+    roomLink("5", "e-õpe Demo instituut", "e-DEMO"),
+    roomLink("6", "Sündmus jääb ära/Cancelled", "JÄÄB_ÄRA"),
+    roomLink("7", "Sündmus jääb ära/Cancelled", "JÄÄB**ÄRA"),
+    roomLink("1", "Arvutiklass* (35)", "DEMO-406"), // listed twice
+  ].join("\n");
+
+  it("reads the code, the seats and the restriction mark, and leaves out e-learning and cancelled rooms", () => {
+    expect(parseRoomList(html)).toEqual([
+      { id: "1", code: "DEMO-406", capacity: 35, restricted: true },
+      { id: "2", code: "DEMO-006", capacity: 25, restricted: false },
+      { id: "3", code: "DEMO-046", capacity: null, restricted: true }, // unknown, not 0 (#49)
+      { id: "4", code: "DEMO-000", capacity: null, restricted: false },
+    ]);
+  });
+
+  it("rejects a page without rooms", () => {
+    expect(() => parseRoomList("<html>ASIO EduERP</html>")).toThrow("no rooms");
+  });
+});
