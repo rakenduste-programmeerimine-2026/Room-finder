@@ -18,8 +18,14 @@ const BOOKING =
   // characters (a lecture listing many groups).
   /kal_selaus\.php\?func=kv_uusi&pvm=(\d{6})&tila=\d+&varaus=(\d+)[^>]*>([\s\S]{0,20000}?)<\/a>/g;
 const MARKER = /kal_selaus\.php\?func=kv_uusi&pvm=/g;
-const TIME = /\b(\d{1,2}):([0-5]\d)\s*-\s*(\d{1,2}):([0-5]\d)\b/;
-const COURSE = /\b[A-ZÕÄÖÜ]{2,4}\d{4}\.[A-Z]{2}\b/;
+/**
+ * The booking's time is a text of its own, ended by a line break: "<b>08:15 -
+ * 11:45<br/>" on group pages, "</div>10:15 - 13:45<br/>" on room pages. A
+ * time-like text inside a course name is not it.
+ */
+const TIME = />\s*(\d{1,2}):([0-5]\d)\s*-\s*(\d{1,2}):([0-5]\d)\s*<br\s*\/?>/;
+/** A course code such as "IFI6227.DT"; `\b` would not see Õ, Ä, Ö or Ü as letters. */
+const COURSE = /(?<![\p{L}\d])[A-ZÕÄÖÜ]{2,4}\d{4}\.[A-Z]{2}(?![\p{L}\d])/u;
 /** ASIO's cancelled-event pseudo-rooms: "JÄÄB_ÄRA", "JÄÄB**ÄRA", "JÄÄB::ÄRA" and the like. */
 const CANCELLED_ROOM = /JÄÄB[_*+:-]{1,2}ÄRA/;
 
@@ -44,20 +50,23 @@ export function parseWeek(html: string, monday: LocalDate): AsioBooking[] {
     // A booking's rooms are listed inside its link (group pages) or right
     // after it in the same cell (room pages). A cancelled event sits in a
     // cancelled pseudo-room and is skipped (#21 Decisions).
+    // The cell ends at the next <td> or </td>, even when it is never closed.
     const after = match.index + whole.length;
-    const cellEnd = html.indexOf("</td>", after);
-    const rest = html.slice(after, cellEnd === -1 ? after : Math.min(cellEnd, after + 2000));
+    const tail = html.slice(after, after + 2000);
+    const cellEnd = tail.search(/<\/?td\b/i);
+    const rest = cellEnd === -1 ? tail : tail.slice(0, cellEnd);
     if (CANCELLED_ROOM.test(inner) || CANCELLED_ROOM.test(rest)) continue;
     const date = localDate(pvm);
     if (date < monday || date > last) throw layout(`booking ${id} on ${date} is outside the week`);
-    const text = inner.replace(/<[^>]*>/g, " ");
-    const time = TIME.exec(text);
+    const time = TIME.exec(inner);
     if (!time) throw layout(`booking ${id} has no time`);
     // tallinnToUtc rejects anything past 24:00, such as 24:30 or 25:00.
     const [from, to] = [+time[1] * 60 + +time[2], +time[3] * 60 + +time[4]];
     const start = tallinnToUtc(date, from);
     const end = tallinnToUtc(date, to);
-    if (!start || !end || end <= start) throw layout(`booking ${id} has the time ${time[0]}`);
+    const shown = `${time[1]}:${time[2]} - ${time[3]}:${time[4]}`;
+    if (!start || !end || end <= start) throw layout(`booking ${id} has the time ${shown}`);
+    const text = inner.replace(/<[^>]*>/g, " ");
     bookings.set(id, { id, start, end, course: COURSE.exec(text)?.[0] ?? null });
   }
 

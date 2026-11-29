@@ -39,8 +39,12 @@ export const roomListUrl = () =>
 /** Milliseconds to wait from a Retry-After header (seconds or an HTTP date), or null. */
 export function retryAfterMs(header: string | null, now: number): number | null {
   if (header === null || header.trim() === "") return null;
-  if (/^\d+$/.test(header.trim())) return Number(header.trim()) * 1000;
-  const date = Date.parse(header);
+  const value = header.trim();
+  if (/^\d+$/.test(value)) return Number(value) * 1000;
+  // Only an HTTP date ("Sun, 29 Nov 2026 10:00:05 GMT"); Date.parse would also
+  // read "3.5" or "-1" as dates in 2001.
+  if (!/^[A-Za-z]{3}, /.test(value)) return null;
+  const date = Date.parse(value);
   return Number.isNaN(date) ? null : Math.max(0, date - now);
 }
 

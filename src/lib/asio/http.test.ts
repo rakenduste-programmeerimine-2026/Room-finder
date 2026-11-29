@@ -137,3 +137,16 @@ describe("createPageFetcher", () => {
     expect(most).toBe(2);
   });
 });
+
+describe("retryAfterMs, cases found by the test audit", () => {
+  const now = Date.parse("2026-11-29T10:00:00Z");
+  it.each([
+    ["3.5", null],
+    ["-1", null],
+    ["1e3", null],
+    [" 3 ", 3000],
+    ["Sun, 29 Nov 2026 10:00:05 GMT", 5000],
+  ])("%j → %s", (header, ms) => {
+    expect(retryAfterMs(header, now)).toBe(ms);
+  });
+});

@@ -166,3 +166,55 @@ describe("parseRoomList", () => {
     expect(() => parseRoomList("<html>ASIO EduERP</html>")).toThrow("no rooms");
   });
 });
+
+/** A group page's booking, as real group pages show it: time first, the room inside the link. */
+function groupBooking(o: { date: string; time: string; id: string; text?: string; room?: string }) {
+  return `<td rowspan="8" class="clear cvar cmb cmbp" data-ids="${o.id}"><table><tr><td><span><table class=vtbl wg=210><tr><td><span><div><a  href="javascript:void(null);" onclick="window.open('../kokvar/kal_selaus.php?func=kv_uusi&pvm=${yymmdd(o.date)}&tila=9001&varaus=${o.id}&blokit=&guest=intranet%2Ftu&rz=1','','width=900');"><font color="#404060"><b>${o.time}<br/>${o.text ?? "DEM6001.DT Demo aine"} </b><br/>${o.room ?? "DEMO-101"} <br/></font></a></div></b>Demo Õppejõud </span></td></tr></table></span></td></tr></table></td>`;
+}
+
+describe("parseWeek, cases found by the test audit", () => {
+  it.each([
+    ["ÕIG1234.DT Demo õigus", "ÕIG1234.DT"],
+    ["ÄRI6001.YM Demo äri", "ÄRI6001.YM"],
+    ["ÖKO6001.LT Demo", "ÖKO6001.LT"],
+    ["ÜLD6001.HT Demo", "ÜLD6001.HT"],
+    ["DT6001.DT kahetäheline", "DT6001.DT"],
+    ["ABCDE1234.DT viis tähte", null],
+    ["DEM6001.dt väiketähed", null],
+    ["xDEM6001.DT kleebitud", null],
+  ])("reads the course of %j as %j", (text, course) => {
+    const html = page("2026-11-09", booking({ date: "2026-11-09", time: "10:15 - 11:45", id: "1", text }));
+    expect(parseWeek(html, "2026-11-09")[0].course).toBe(course);
+  });
+
+  it("takes the time from its own line, not from the course name", () => {
+    const html = page(
+      "2026-11-09",
+      booking({ date: "2026-11-09", time: "10:15 - 11:45", id: "1", text: "DEM6001.DT Demo 9:00-9:30 seminar" }),
+      groupBooking({ date: "2026-11-10", time: "12:15 - 13:45", id: "2", text: "DEM6002.DT Demo 8:00 - 8:30 loeng" }),
+    );
+    expect(parseWeek(html, "2026-11-09")).toMatchObject([
+      { id: "1", start: "2026-11-09T08:15:00Z", end: "2026-11-09T09:45:00Z" },
+      { id: "2", start: "2026-11-10T10:15:00Z", end: "2026-11-10T11:45:00Z" },
+    ]);
+  });
+
+  it("reads a time written without spaces", () => {
+    const html = page("2026-11-09", groupBooking({ date: "2026-11-09", time: "10:15-11:45", id: "1" }));
+    expect(parseWeek(html, "2026-11-09")).toMatchObject([{ start: "2026-11-09T08:15:00Z" }]);
+  });
+
+  it("skips a cancelled room listed after the link even when the cell is never closed", () => {
+    const cell = booking({ date: "2026-11-09", time: "10:15 - 11:45", id: "1", after: "JÄÄB_ÄRA" }).replace(/<\/td>/g, "");
+    expect(parseWeek(page("2026-11-09", cell), "2026-11-09")).toEqual([]);
+  });
+
+  it("does not take the next booking's cancelled room for this one", () => {
+    const html = page(
+      "2026-11-09",
+      booking({ date: "2026-11-09", time: "10:15 - 11:45", id: "1" }).replace(/<\/td>/g, ""),
+      booking({ date: "2026-11-09", time: "12:15 - 13:45", id: "2", after: "JÄÄB_ÄRA" }),
+    );
+    expect(parseWeek(html, "2026-11-09").map((b) => b.id)).toEqual(["1"]);
+  });
+});
