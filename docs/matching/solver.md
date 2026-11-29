@@ -65,7 +65,9 @@ Up to 200 rooms × 20k starts is 4 million pairs: too large for the 4.5 MB reque
 1. Per room, keep a start only if its clash cost is lower than at every earlier free start of that room.
 2. Per start, keep only the rooms on the Pareto front of (fit, rank).
 
-The estimate is about 10k pairs left. More than 100k pairs after pruning fails the search with a clear error `[UNCONFIRMED #16]`.
+**Bound, independent of the data** `[AUDIT tests, #22]`: rooms of one complexity class share a weight, so among the free rooms of a class at a start, the best-ranked one has the highest fit and rule 2 drops the rest. At most one room per class survives at each start, so pairs ≤ 5 × starts ≤ 5 × 20k = 100k, the cap. Measured at that size: 6.0 s. More than 100k pairs would fail the search with a clear error `[UNCONFIRMED #16]`.
+
+How many pairs are left in practice depends on the data and must not be relied on. Rule 1 keeps a start only at a new record low of the room's clash cost: for irregular timetables that is about ln(starts) per room, but clash that keeps falling all semester (courses ending one by one) keeps far more. Synthetic TLÜ semesters with cancellations, moved classes, every-other-week labs, half-semester courses, block weeks and holidays (`src/lib/matching/testing/tlu-model.ts`) keep 42–75 pairs from 3,500–10,140 starts.
 
 ## Solving `[AUDIT performance-analyst, #16]`
 
