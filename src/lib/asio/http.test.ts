@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
-import { createPageFetcher, decodeWindows1252, retryAfterMs, roomListUrl, weekUrl } from "./http";
-import { AsioError } from "./types";
+import { HTTP_DEFAULTS, createPageFetcher, decodeWindows1252, retryAfterMs, roomListUrl, weekUrl } from "./http";
 
 const page = (body: Uint8Array | string, init: ResponseInit = {}) =>
   new Response(typeof body === "string" ? body : new Uint8Array(body), init);
@@ -106,7 +105,7 @@ describe("createPageFetcher", () => {
 
   it("fails rather than wait longer than the cap", async () => {
     const { fetch, fetchPage } = setup([page("", { status: 429, headers: { "Retry-After": "6" } })]);
-    await expect(fetchPage("u")).rejects.toBeInstanceOf(AsioError);
+    await expect(fetchPage("u")).rejects.toMatchObject({ kind: "http" });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
@@ -148,5 +147,69 @@ describe("retryAfterMs, cases found by the test audit", () => {
     ["Sun, 29 Nov 2026 10:00:05 GMT", 5000],
   ])("%j → %s", (header, ms) => {
     expect(retryAfterMs(header, now)).toBe(ms);
+  });
+});
+
+describe("createPageFetcher, cases found by the test audit", () => {
+  it("keeps its chosen constants and User-Agent", async () => {
+    expect(HTTP_DEFAULTS).toEqual({ concurrency: 2, timeoutMs: 15_000, maxRetryAfterMs: 5_000, retryDelayMs: 1_000 });
+    const { fetch, fetchPage } = setup([page("ok")]);
+    await fetchPage("u");
+    const init = (fetch.mock.calls[0] as unknown as [string, RequestInit])[1];
+    expect(new Headers(init.headers).get("User-Agent")).toBe("Room-finder (Tallinn University student project)");
+  });
+
+  it("treats a timeout as a network error, retries once after 1 s, then fails", async () => {
+    const fetch = vi.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((_, reject) => init.signal!.addEventListener("abort", () => reject(init.signal!.reason))),
+    );
+    const sleep = vi.fn(async () => {});
+    const fetchPage = createPageFetcher({ fetch: fetch as unknown as typeof globalThis.fetch, sleep, timeoutMs: 20 });
+    await expect(fetchPage("u")).rejects.toMatchObject({ kind: "network" });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(sleep).toHaveBeenCalledWith(1000);
+  });
+
+  it("fails as a network error after two network errors", async () => {
+    const { fetch, fetchPage } = setup([new TypeError("reset"), new TypeError("reset")]);
+    await expect(fetchPage("u")).rejects.toMatchObject({ kind: "network" });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("frees its slot after a failed request", async () => {
+    const responses = [page("", { status: 404 }), page("ok")];
+    const fetchPage = createPageFetcher({ concurrency: 1, fetch: async () => responses.shift()! });
+    await expect(fetchPage("a")).rejects.toMatchObject({ kind: "http" });
+    await expect(fetchPage("b")).resolves.toBe("ok");
+  });
+
+  it.each([
+    [428, 1],
+    [499, 1],
+    [500, 2],
+    [503, 2],
+  ])("on HTTP %i makes %i request(s)", async (status, calls) => {
+    const { fetch, fetchPage } = setup([page("", { status }), page("", { status })]);
+    await expect(fetchPage("u")).rejects.toMatchObject({ kind: "http", message: `ASIO answered ${status}` });
+    expect(fetch).toHaveBeenCalledTimes(calls);
+  });
+
+  it("waits 1 s before the retry when ASIO sends no Retry-After", async () => {
+    const { sleep, fetchPage } = setup([page("", { status: 503 }), page("ok")]);
+    await fetchPage("u");
+    expect(sleep).toHaveBeenCalledWith(1000);
+  });
+
+  it.each([
+    ["2", 2000, true],
+    ["Sun, 29 Nov 2026 10:00:05 GMT", 5000, true], // exactly at the cap
+    ["Sun, 29 Nov 2026 10:00:06 GMT", null, false], // past it
+  ])("Retry-After %j: waits %s ms, retries: %s", async (header, wait, retries) => {
+    const { fetch, sleep, fetchPage } = setup([page("", { status: 503, headers: { "Retry-After": header } }), page("ok")]);
+    if (retries) await expect(fetchPage("u")).resolves.toBe("ok");
+    else await expect(fetchPage("u")).rejects.toMatchObject({ kind: "http" });
+    expect(fetch).toHaveBeenCalledTimes(retries ? 2 : 1);
+    if (wait !== null) expect(sleep).toHaveBeenCalledWith(wait);
   });
 });
