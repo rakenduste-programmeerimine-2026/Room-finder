@@ -56,7 +56,7 @@ describe("parseWeek", () => {
     const html = page(
       "2026-11-09",
       booking({ date: "2026-11-09", time: "10:15 - 11:45", id: "1", after: "JÄÄB_ÄRA" }),
-      booking({ date: "2026-11-09", time: "12:15 - 13:45", id: "2", text: "DEM6001.DT Demo aine</b><br/>JÄÄB**ÄRA <b>" }),
+      groupBooking({ date: "2026-11-09", time: "12:15 - 13:45", id: "2", room: "JÄÄB**ÄRA" }),
       booking({ date: "2026-11-09", time: "14:15 - 15:45", id: "3", after: "DEMO-101,<br/>JÄÄB::ÄRA" }),
       booking({ date: "2026-11-09", time: "16:15 - 17:45", id: "4", text: "DEM6001.DT Jääb ära kohtumine" }),
     );
@@ -216,5 +216,86 @@ describe("parseWeek, cases found by the test audit", () => {
       booking({ date: "2026-11-09", time: "12:15 - 13:45", id: "2", after: "JÄÄB_ÄRA" }),
     );
     expect(parseWeek(html, "2026-11-09").map((b) => b.id)).toEqual(["1"]);
+  });
+});
+
+/** All ten cancelled-event room codes in ASIO's room list (29.11.2026). */
+const CANCELLED = ["JÄÄB_ÄRA", "JÄÄB__ÄRA", "JÄÄB*ÄRA", "JÄÄB**ÄRA", "JÄÄB+ÄRA", "JÄÄB++ÄRA", "JÄÄB-ÄRA", "JÄÄB--ÄRA", "JÄÄB:ÄRA", "JÄÄB::ÄRA"];
+
+describe("cancelled and online rooms, cases found by the test audit", () => {
+  it.each(CANCELLED)("skips a booking in %s on a room page and on a group page", (code) => {
+    const html = page(
+      "2026-11-09",
+      booking({ date: "2026-11-09", time: "10:15 - 11:45", id: "1", after: code }),
+      groupBooking({ date: "2026-11-09", time: "12:15 - 13:45", id: "2", room: code }),
+      groupBooking({ date: "2026-11-09", time: "14:15 - 15:45", id: "3" }),
+    );
+    expect(parseWeek(html, "2026-11-09").map((b) => b.id)).toEqual(["3"]);
+  });
+
+  it.each(CANCELLED)("leaves %s out of the room list", (code) => {
+    const html = roomLink("1", "Sündmus jääb ära/Cancelled", code) + roomLink("2", "Seminariruum (20)", "DEMO-1");
+    expect(parseRoomList(html).map((r) => r.code)).toEqual(["DEMO-1"]);
+  });
+
+  it("keeps a code that only looks cancelled", () => {
+    const html = page("2026-11-09", groupBooking({ date: "2026-11-09", time: "10:15 - 11:45", id: "1", room: "JÄÄB___ÄRA" }));
+    expect(parseWeek(html, "2026-11-09")).toHaveLength(1);
+  });
+
+  it("skips a cancelled booking before checking it, even one without a time", () => {
+    const html = page("2026-11-09", booking({ date: "2026-11-09", time: "kogu päev", id: "1", after: "JÄÄB_ÄRA" }));
+    expect(parseWeek(html, "2026-11-09")).toEqual([]);
+  });
+
+  it("keeps bookings in online rooms on group pages: they are still classes", () => {
+    const html = page(
+      "2026-11-09",
+      groupBooking({ date: "2026-11-09", time: "10:15 - 11:45", id: "1", room: "e-DEMO" }),
+      groupBooking({ date: "2026-11-09", time: "12:15 - 13:45", id: "2", room: "Moodle-kk" }),
+    );
+    expect(parseWeek(html, "2026-11-09").map((b) => b.id)).toEqual(["1", "2"]);
+  });
+
+  it.each([
+    ["e-õpe Demo instituut", "e-DEMO", false],
+    ["Moodle keskkonnas", "Moodle-kk:", false],
+    ["Seminariruum (20)", "Moodle-kk", false], // Moodle only in the code
+    ["Moodle keskkonnas", "DEMO-ONLINE", false], // Moodle only in the title
+    ["Seminariruum e-õpe jaoks (20)", "DEMO-2", true], // "e-õpe" not at the start
+    ["Muuseum", "DEMO-KUMU", true], // off-campus stays (#21 Decisions)
+    ["Õppekäik", "Õppekäik", true], // field trip stays
+  ])("title %j, code %j is kept: %s", (title, code, kept) => {
+    const html = roomLink("1", title, code) + roomLink("9", "Seminariruum (20)", "DEMO-9");
+    expect(parseRoomList(html).some((r) => r.id === "1")).toBe(kept);
+  });
+
+  it("rejects a room list with only pseudo-rooms", () => {
+    const html = roomLink("1", "e-õpe Demo", "e-DEMO") + roomLink("2", "Moodle keskkonnas", "Moodle-kk") + roomLink("3", "Sündmus jääb ära/Cancelled", "JÄÄB_ÄRA");
+    expect(() => parseRoomList(html)).toThrow("no rooms");
+  });
+
+  it.each([
+    ["Seminariruum (1)", 1, false],
+    ["Arvutiklass* (35)", 35, true],
+    ["Ruum*", null, true],
+    ["", null, false],
+    ["Auditoorium (0)", null, false],
+  ])("title %j → capacity %s, restricted %s", (title, capacity, restricted) => {
+    expect(parseRoomList(roomLink("1", title, "DEMO-1"))).toEqual([{ id: "1", code: "DEMO-1", capacity, restricted }]);
+  });
+});
+
+describe("Tallinn times on a page, cases found by the test audit", () => {
+  it("reads 02:30–03:30 on the autumn change day as the earlier instants: 60 minutes", () => {
+    const html = page("2026-10-19", groupBooking({ date: "2026-10-25", time: "02:30 - 03:30", id: "1" }));
+    expect(parseWeek(html, "2026-10-19")).toMatchObject([{ start: "2026-10-24T23:30:00Z", end: "2026-10-25T00:30:00Z" }]);
+  });
+
+  it.each([
+    ["2026-10-19", "2026-10-25", "03:30 - 03:15"],
+    ["2026-11-09", "2026-11-09", "24:00 - 24:30"],
+  ])("rejects %s week's %s at %s", (monday, date, time) => {
+    expect(() => parseWeek(page(monday, groupBooking({ date, time, id: "1" })), monday)).toThrow("has the time");
   });
 });
