@@ -5,12 +5,13 @@
  * SOLVER_PYTHON, then the project's `.venv`, then `python3` on the PATH.
  */
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { request as httpRequest } from "node:http";
 import { createInterface } from "node:readline";
 import { describe, expect, it } from "vitest";
 import { buildProblem, type SolverProblem } from "./problem";
-import { bestByEnumeration, httpSolver } from "./solver";
+import { SOLVER_TIMEOUT_MS, bestByEnumeration, httpSolver } from "./solver";
 import { random, randomInput } from "./testing/random-input";
 import { hardestSemester } from "./testing/tlu-model";
 
@@ -85,6 +86,10 @@ describe("OR-Tools CP-SAT solver (api/solve.py)", () => {
       buildProblem(hardestSemester()).problem,
       buildProblem(hardestSemester({ windows: "teaching-weekdays", attendees: null })).problem,
       buildProblem(hardestSemester({ windows: "everything", attendees: 40, autumnBreak: true })).problem,
+      // Problems where the clash cost decides (no clash-free start), with the spring break and the irregular grid.
+      buildProblem(hardestSemester({ windows: "teaching-weekdays", attendees: null }, 7)).problem,
+      buildProblem(hardestSemester({ windows: "teaching-weekdays", attendees: 40, springBreak: true })).problem,
+      buildProblem(hardestSemester({ windows: "teaching-weekdays", attendees: null, grid: "irregular" })).problem,
     ];
     const answers = solveInPython(problems);
     answers.forEach((answer, i) => expect(answer, `problem ${i}`).toEqual({ pair: bestByEnumeration(problems[i]) }));
@@ -111,9 +116,10 @@ describe("OR-Tools CP-SAT solver (api/solve.py)", () => {
 });
 
 /** Serves the Vercel handler on a free local port, with SOLVER_SECRET set or unset. */
-async function withHandler(secret: string | undefined, check: (url: string) => Promise<void>) {
+async function withHandler(secret: string | undefined, check: (url: string) => Promise<void>, prelude = "") {
   const serve =
     "import sys; sys.path.insert(0, 'api'); from http.server import HTTPServer; import solve;" +
+    prelude +
     "s = HTTPServer(('127.0.0.1', 0), solve.handler); print(s.server_port, flush=True); s.serve_forever()";
   const env = { ...process.env };
   if (secret === undefined) delete env.SOLVER_SECRET;
@@ -152,4 +158,72 @@ describe("the HTTP handler of api/solve.py", () => {
       await expect(httpSolver({ url, secret: "s3cret" }).solve({ ...problem, roomFit: [] })).rejects.toThrow(/HTTP 400.*roomRank/);
     });
   }, 60_000);
+});
+
+describe("api/solve.py at its boundaries (found by the test audit)", () => {
+  const problem: SolverProblem = { roomFit: [200, 100], roomRank: [0, 1], startClash: [3, 0], pairRoom: [0, 1, 0], pairStart: [0, 1, 1] };
+  /**
+   * The status for a declared Content-Length, sending no body: the handler
+   * answers before reading, and a real oversized body would be cut off (on
+   * Vercel the platform's own 4.5 MB limit applies first).
+   */
+  const statusForLength = (url: string, length: number | string) =>
+    new Promise<number>((resolve, reject) => {
+      const request = httpRequest(url, {
+        method: "POST",
+        headers: { Authorization: "Bearer test-only", "Content-Length": String(length) },
+      });
+      request.on("response", (response) => {
+        response.resume();
+        resolve(response.statusCode ?? 0);
+        request.destroy();
+      });
+      request.on("error", reject);
+      request.flushHeaders();
+    });
+  const post = (url: string, body: string) =>
+    fetch(url, { method: "POST", body, headers: { Authorization: "Bearer test-only" } });
+
+  it("accepts exactly the pair cap and rejects negative or out-of-range indices", () => {
+    const answers = solveInPython([
+      // 100 000 distinct pairs, one per start; the earliest wins.
+      { roomFit: [1], roomRank: [0], startClash: Array(100_000).fill(0), pairRoom: Array(100_000).fill(0), pairStart: [...Array(100_000).keys()] },
+      { roomFit: [1], roomRank: [0], startClash: [0], pairRoom: [-1], pairStart: [0] },
+      { roomFit: [1], roomRank: [0], startClash: [0], pairRoom: [0], pairStart: [1] },
+    ]);
+    expect(answers).toEqual([
+      { pair: 0 },
+      { error: "a pair refers to a missing room or start" },
+      { error: "a pair refers to a missing room or start" },
+    ]);
+  }, 120_000);
+
+  it("answers 503 when CP-SAT proves no optimum in time", async () => {
+    // A test-only secret; CP-SAT is made to give up, so the path is deterministic.
+    const giveUp = "solve.cp_model.CpSolver.solve = lambda self, model: solve.cp_model.UNKNOWN;";
+    await withHandler(
+      "test-only",
+      async (url) => {
+        await expect(httpSolver({ url, secret: "test-only" }).solve(problem)).rejects.toThrow(/HTTP 503/);
+      },
+      giveUp,
+    );
+  }, 60_000);
+
+  it("rejects a body that is not JSON, missing or too large", async () => {
+    await withHandler("test-only", async (url) => {
+      expect((await post(url, "not json")).status).toBe(400);
+      expect((await post(url, "")).status).toBe(400);
+      expect(await statusForLength(url, 4_500_001)).toBe(413);
+      expect(await statusForLength(url, "lots")).toBe(400);
+      expect((await post(url, JSON.stringify(problem))).status).toBe(200);
+    });
+  }, 60_000);
+
+  it("lets Python give up before TypeScript stops waiting", () => {
+    const source = readFileSync(join(process.cwd(), "api", "solve.py"), "utf8");
+    const limitSeconds = Number(/^TIME_LIMIT_SECONDS = ([\d.]+)$/m.exec(source)![1]);
+    // At least 2 s of margin for the cold start and the minimum 0.01 s of each of the four tiers.
+    expect(SOLVER_TIMEOUT_MS).toBeGreaterThanOrEqual(limitSeconds * 1000 + 2000);
+  });
 });
