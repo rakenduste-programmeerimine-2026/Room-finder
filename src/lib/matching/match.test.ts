@@ -118,6 +118,20 @@ describe("match", () => {
     ]);
   });
 
+  it("lets a booking without a course block the time in a curriculum with chosen courses (#23: keep them)", async () => {
+    const at = (from: string, to: string) => ({ start: `2026-12-01T${from}:00Z`, end: `2026-12-01T${to}:00Z` });
+    // C1 is chosen; the consultation at 08:30–09:00 has no course code.
+    const curriculum = { classes: [{ ...at("08:00", "08:30"), course: "C1" }, at("08:30", "09:00")] };
+    const result = await match(input({ curricula: [curriculum] }), enumerationSolver);
+    // Without the consultation 08:30 would be free; with it the first free start is 09:00.
+    expect(result.best).toMatchObject({ start: "2026-12-01T09:00:00Z" });
+    expect(result.clashes).toEqual([]);
+    const only = (from: string, to: string) =>
+      input().timeWindows.map((p) => ({ ...p, days: p.days.map((d) => ({ ...d, ranges: [at(from, to)] })) }));
+    const forced = await match(input({ curricula: [curriculum], timeWindows: only("08:30", "09:30") }), enumerationSolver);
+    expect(forced.clashes).toEqual([{ curriculum: 0, conflicts: [at("08:30", "09:00")] }]); // reported without a course
+  });
+
   it("lists each clashing course of a curriculum once, with merged conflicts", async () => {
     const lesson = (start: string, end: string, course?: string) => ({ start: `2026-12-01T${start}:00Z`, end: `2026-12-01T${end}:00Z`, course });
     const result = await match(

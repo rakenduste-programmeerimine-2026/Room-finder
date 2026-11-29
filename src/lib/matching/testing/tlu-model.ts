@@ -248,9 +248,11 @@ function curricula(r: ReturnType<typeof random>, grid: Grid, breaks: ReadonlySet
     });
     const chosen = g % 4 === 0 ? new Set([`DEMO${g}.101`, `DEMO${g}.102`]) : null;
     const classes: MatchClass[] = [];
-    const add = (date: string, [from, to]: [number, number], course: string) => {
-      if (HOLIDAYS.has(date) || (chosen && !chosen.has(course))) return;
-      classes.push({ ...span(tallinn(date, from), tallinn(date, to)), ...(chosen ? { course } : {}) });
+    // `null`: a booking without a course code, such as a consultation. With
+    // chosen courses it is kept, without a course (#23 Decisions: "keep them").
+    const add = (date: string, [from, to]: [number, number], course: string | null) => {
+      if (HOLIDAYS.has(date) || (chosen && course !== null && !chosen.has(course))) return;
+      classes.push({ ...span(tallinn(date, from), tallinn(date, to)), ...(chosen && course !== null ? { course } : {}) });
     };
     const course = () => `DEMO${g}.${r.int(101, 106)}`;
     const blockWeek = r.next() < 0.15 ? r.pick([3, 5, 8, 19, 22]) : -1;
@@ -335,7 +337,7 @@ function curricula(r: ReturnType<typeof random>, grid: Grid, breaks: ReadonlySet
           add(date(r.pick(days)), lessonSpan(grid, first, blocks), course());
         } else {
           const from = r.int(9, 18) * 60;
-          add(date(r.pick(days)), [from, from + r.int(4, 8) * 15], course());
+          add(date(r.pick(days)), [from, from + r.int(4, 8) * 15], r.next() < 0.5 ? null : course());
         }
       }
     }

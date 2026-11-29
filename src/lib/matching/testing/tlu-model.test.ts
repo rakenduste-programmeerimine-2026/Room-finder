@@ -131,6 +131,13 @@ describe("hardestSemester", () => {
     expect(shared).toBe(true);
   });
 
+  it("keeps bookings without a course code in curricula with chosen courses", () => {
+    // Every fourth curriculum has chosen courses (g % 4 === 0); its other classes carry a course.
+    const chosen = input.curricula.filter((_, g) => g % 4 === 0 && g !== 1);
+    expect(chosen.some((c) => c.classes.some((l) => l.course === undefined))).toBe(true);
+    expect(chosen.some((c) => c.classes.some((l) => l.course !== undefined))).toBe(true);
+  });
+
   it("has a highly ranked curriculum with no classes at all", () => {
     expect(input.curricula.findIndex((c) => c.classes.length === 0)).toBe(1);
   });
