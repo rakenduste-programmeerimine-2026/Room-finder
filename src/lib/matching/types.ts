@@ -12,6 +12,8 @@ export type Interval = { start: UtcInstant; end: UtcInstant };
 export type TimeWindows = {
   start: UtcInstant;
   end: UtcInstant;
+  /** Where the period came from; the matching treats both alike. */
+  source?: "tool" | "csv";
   days: {
     start: UtcInstant;
     end: UtcInstant;
