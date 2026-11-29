@@ -151,3 +151,15 @@ describe("match", () => {
     expect(pruned).toBeGreaterThan(0);
   });
 });
+
+describe("match, cases found by the test audit", () => {
+  it.each([-0.01, 1.01, Number.NaN, Number.POSITIVE_INFINITY, 1e18])("rejects a complexity weight of %s", async (weight) => {
+    await expect(match(input({ weights: { google_form: weight } }), enumerationSolver)).rejects.toMatchObject({
+      code: "invalid_weight",
+    });
+  });
+
+  it.each([0, 0.005, 1])("accepts a complexity weight of %s", async (weight) => {
+    await expect(match(input({ weights: { google_form: weight } }), enumerationSolver)).resolves.toBeDefined();
+  });
+});

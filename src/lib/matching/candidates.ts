@@ -41,13 +41,21 @@ export function candidateStarts(windows: TimeWindows, durationMinutes: number): 
       }
       const free = freeByDay.get(`${day.start}/${day.end}`) ?? [];
       freeByDay.set(`${day.start}/${day.end}`, free);
+      // A range or slot is clipped to its day (#22 Decisions: "it should be
+      // clipped"), at the day's UTC bounds as stored, so no event crosses them.
+      const [dayStart, dayEnd] = [toMs(day.start), toMs(day.end)];
+      const clip = (i: { start: string; end: string }): Span => ({
+        start: Math.max(toMs(i.start), dayStart),
+        end: Math.min(toMs(i.end), dayEnd),
+      });
       for (const range of day.ranges) {
         if (range.slots?.length) {
-          for (const slot of range.slots) {
-            if (toMs(slot.end) - toMs(slot.start) >= duration) add(toMs(slot.start));
+          for (const slot of range.slots.map(clip)) {
+            if (slot.end - slot.start >= duration) add(slot.start);
           }
         } else {
-          free.push({ start: toMs(range.start), end: toMs(range.end) });
+          const span = clip(range);
+          if (span.end > span.start) free.push(span);
         }
       }
     }

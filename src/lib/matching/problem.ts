@@ -44,6 +44,13 @@ export const weightInHundredths = (weight: number): number => Math.round(weight 
  */
 export function buildProblem(input: MatchInput): BuiltProblem {
   const duration = input.durationMinutes * MINUTE;
+  // Weights are 0–1 (data model 1.1); a larger one would also give a score
+  // above 1 and integers the solver cannot take.
+  for (const [complexity, weight] of Object.entries(input.weights)) {
+    if (!(weight >= 0 && weight <= 1)) {
+      throw new MatchError("invalid_weight", `The weight of ${complexity} must be between 0 and 1, not ${weight}.`);
+    }
+  }
   const starts = candidateStarts(input.timeWindows, input.durationMinutes);
 
   const curriculumCount = input.curricula.length;

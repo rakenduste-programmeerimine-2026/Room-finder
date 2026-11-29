@@ -32,10 +32,16 @@ class SolveError(RuntimeError):
     """CP-SAT did not prove an optimum in time."""
 
 
+# The largest integer TypeScript sends exactly; larger ones also crash CP-SAT.
+MAX_INT = 2**53 - 1
+
+
 def _ints(problem, key, length=None):
     values = problem.get(key) if isinstance(problem, dict) else None
     if not isinstance(values, list) or not all(type(v) is int for v in values):
         raise ProblemError(f"{key} must be a list of integers")
+    if any(not -MAX_INT <= v <= MAX_INT for v in values):
+        raise ProblemError(f"{key} must be a list of integers between {-MAX_INT} and {MAX_INT}")
     if length is not None and len(values) != length:
         raise ProblemError(f"{key} must have {length} items")
     return values

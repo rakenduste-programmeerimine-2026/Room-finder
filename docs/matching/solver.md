@@ -17,7 +17,7 @@ One search chooses exactly one pair (room `r`, start `t`) for an event of `durat
 **Candidates** `[UNCONFIRMED #16]`
 
 - Rooms: the search's `room_items`, rank `i` from 0 to `n − 1`.
-- Starts: every 15 minutes inside each range without slots, from `range.start` to `range.end − d`. Overlapping and touching ranges of the same day are joined first, also across a tool and a CSV period; ranges of two days never are. A range with slots offers only its slots, each an exact start `[slot.start, slot.start + d)`; a slot must be at least `d` long. The 15-minute step is the same in UTC and in Tallinn local time, because the offset is a whole number of hours.
+- Starts: every 15 minutes inside each range without slots, from `range.start` to `range.end − d`. Overlapping and touching ranges of the same day are joined first, also across a tool and a CSV period; ranges of two days never are. A range with slots offers only its slots, each an exact start `[slot.start, slot.start + d)`; a slot must be at least `d` long. The 15-minute step is the same in UTC and in Tallinn local time, because the offset is a whole number of hours. A range or slot is first clipped to its day's stored UTC bounds, so no event crosses them (#22 Decisions: "it should be clipped"). Complexity weights outside 0–1 fail the search with `MatchError("invalid_weight")`, and the solver rejects integers beyond ±(2^53 − 1) with HTTP 400.
 
 **Hard constraints** (a pair that breaks one is never sent to the solver)
 

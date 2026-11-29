@@ -81,12 +81,13 @@ describe("hardestSemester", () => {
     for (const length of [90, 210, 330, 450, 150, 270]) expect(lengths, `${length} minutes`).toContain(length);
   });
 
-  it("starts some weekday classes off the grid after 17:00", () => {
-    const late = classes.filter((c) => {
-      const ms = toMs(c.start);
-      const local = localMinutes(ms);
-      const day = new Date(ms + 3 * 3_600_000).getUTCDay();
-      return day >= 1 && day <= 5 && local > 17 * 60 && !GRIDS.asio.includes(local);
+  it("starts some daytime groups' weekday classes off the grid after 17:00, not on the full hour", () => {
+    // Daytime groups are those that are neither block-session (g % 5 === 3) nor
+    // weekend (g % 5 === 4) groups; consultations start on the full hour.
+    const daytime = input.curricula.filter((_, g) => g % 5 < 3).flatMap((c) => c.classes);
+    const late = daytime.filter((c) => {
+      const local = localMinutes(toMs(c.start));
+      return local > 17 * 60 && local % 60 !== 0 && !GRIDS.asio.includes(local);
     });
     expect(late.length).toBeGreaterThan(0);
   });

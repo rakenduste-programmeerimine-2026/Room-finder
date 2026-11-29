@@ -88,6 +88,7 @@ export type MatchErrorCode =
   | "too_many_starts"
   | "too_many_weeks"
   | "too_many_pairs"
+  | "invalid_weight"
   | "solver_failed";
 
 /** A search that cannot be answered; #23 writes the message to `searches.error`. */

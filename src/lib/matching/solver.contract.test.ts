@@ -55,6 +55,24 @@ function tiedProblem(seed: number, rooms: number, starts: number): SolverProblem
 const empty: SolverProblem = { roomFit: [], roomRank: [], startClash: [], pairRoom: [], pairStart: [] };
 
 describe("OR-Tools CP-SAT solver (api/solve.py)", () => {
+  it("rejects integers beyond the safe range, which would crash CP-SAT (found by the test audit)", () => {
+    const one = { roomFit: [5], roomRank: [0], startClash: [0], pairRoom: [0], pairStart: [0] };
+    const answers = solveInPython([
+      { ...one, startClash: [2 ** 60] },
+      { ...one, roomFit: [1e20] },
+      { ...one, roomFit: [-(2 ** 53)] },
+      { ...one, roomFit: [2 ** 53] },
+      { ...one, roomFit: [Number.MAX_SAFE_INTEGER] },
+    ]);
+    expect(answers).toEqual([
+      { error: "startClash must be a list of integers between -9007199254740991 and 9007199254740991" },
+      { error: "roomFit must be a list of integers between -9007199254740991 and 9007199254740991" },
+      { error: "roomFit must be a list of integers between -9007199254740991 and 9007199254740991" },
+      { error: "roomFit must be a list of integers between -9007199254740991 and 9007199254740991" },
+      { pair: 0 },
+    ]);
+  }, 120_000);
+
   it("chooses the oracle's pair", () => {
     const problems: SolverProblem[] = [
       empty,

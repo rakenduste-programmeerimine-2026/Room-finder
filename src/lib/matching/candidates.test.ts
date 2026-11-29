@@ -150,3 +150,41 @@ describe("weekOf", () => {
     expect(weekOf(toMs("2026-11-30T00:00:00Z"))).toBe(weekOf(toMs("2026-11-29T23:59:59Z")) + 1);
   });
 });
+
+describe("candidateStarts, cases found by the test audit", () => {
+  it("clips a range that runs past its day's end at the day's end (#22 Decisions)", () => {
+    // 21:00–23:00 UTC on a day that ends at 22:00 UTC: only the hour up to 22:00 is offered.
+    expect(starts(windows([{ start: "2026-12-01T21:00:00Z", end: "2026-12-01T23:00:00Z" }]), 60)).toEqual([
+      "2026-12-01T21:00:00Z",
+    ]);
+  });
+
+  it("clips a range that starts before its day", () => {
+    expect(starts(windows([{ start: "2026-11-30T21:00:00Z", end: "2026-11-30T23:00:00Z" }]), 60)).toEqual([
+      "2026-11-30T22:00:00Z",
+    ]);
+  });
+
+  it("clips a slot at its day's end, then checks its length", () => {
+    const slot = (end: string) => windows([{ start: "2026-12-01T20:00:00Z", end, slots: [{ start: "2026-12-01T21:00:00Z", end }] }]);
+    expect(starts(slot("2026-12-01T23:00:00Z"), 60)).toEqual(["2026-12-01T21:00:00Z"]);
+    expect(starts(slot("2026-12-01T23:00:00Z"), 61)).toEqual([]);
+  });
+
+  it("treats a range with an empty slot list as a range without slots", () => {
+    expect(starts(windows([{ start: "2026-12-01T08:00:00Z", end: "2026-12-01T09:00:00Z", slots: [] }]), 60)).toEqual([
+      "2026-12-01T08:00:00Z",
+    ]);
+  });
+
+  it.each([
+    ["the 25-hour day of the autumn change", "2026-10-24T21:00:00Z", "2026-10-25T22:00:00Z", 97],
+    ["the 23-hour day of the spring change", "2027-03-27T22:00:00Z", "2027-03-28T21:00:00Z", 89],
+    ["an ordinary winter day", "2026-11-30T22:00:00Z", "2026-12-01T22:00:00Z", 93],
+  ])("offers a 60-minute event every 15 minutes over %s: %i starts", (_name, start, end, count) => {
+    const result = starts(windows([{ start, end }], { start, end }), 60);
+    expect(result).toHaveLength(count);
+    expect(result[0]).toBe(start);
+    expect(toMs(result.at(-1)!)).toBe(toMs(end) - 60 * 60_000);
+  });
+});

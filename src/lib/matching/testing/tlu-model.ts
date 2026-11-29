@@ -190,10 +190,11 @@ function lessonLength(r: ReturnType<typeof random>, sessional = false): number {
 }
 
 /**
- * Off-grid class starts in local minutes: 08:30, 14:00, 14:45, 16:15, 17:15,
- * 17:45, 18:00, 18:30 [AUDIT #21 samples], and odd lengths 135–210 minutes.
+ * Off-grid class starts in local minutes: 08:30, 14:00, 14:45, 17:15, 17:45,
+ * 18:00, 18:30 [AUDIT #21 samples], and odd lengths 135–210 minutes. 16:15 is
+ * on the ASIO grid, so it is not here.
  */
-const ODD_STARTS = [510, 840, 885, 975, 1035, 1065, 1080, 1110];
+const ODD_STARTS = [510, 840, 885, 1035, 1065, 1080, 1110];
 const ODD_MINUTES = [135, 150, 180, 195, 210];
 
 /**
