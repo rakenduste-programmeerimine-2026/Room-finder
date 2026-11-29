@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AsioRoom } from "@/lib/asio/types";
 import { createMemoryRoomStore } from "./memory-store";
 import { roomStoreContract } from "./store.contract";
-import { isDue, refreshRooms, semesterStartsBetween, syncIfDue } from "./sync";
+import { isDue, refreshRooms, semesterStartsBetween, syncIfDue, toUtcInstant } from "./sync";
 
 roomStoreContract(async (rooms) => createMemoryRoomStore(rooms));
 
@@ -87,5 +87,23 @@ describe("refreshRooms", () => {
     const store = createMemoryRoomStore();
     await syncIfDue({ store, fetchRoomList: async () => list, now: () => "2026-11-29T10:00:00Z" });
     expect((await refreshRooms({ store, fetchRoomList: async () => list, now: () => "2026-11-29T12:00:00Z" })).refreshed).toBe(false);
+  });
+});
+
+describe("toUtcInstant", () => {
+  it.each([
+    ["2026-11-29T10:00:00.123Z", "2026-11-29T10:00:00Z"],
+    ["2026-11-29T10:00:00+00:00", "2026-11-29T10:00:00Z"], // as Postgres returns timestamptz
+    ["2026-11-29T12:00:00+02:00", "2026-11-29T10:00:00Z"],
+    [Date.parse("2026-11-29T10:00:00Z"), "2026-11-29T10:00:00Z"],
+  ])("%s → %s", (input, utc) => {
+    expect(toUtcInstant(input)).toBe(utc);
+  });
+
+  it("normalises what the store returns before answering a refused refresh", async () => {
+    const store = createMemoryRoomStore();
+    await store.claimAttempt("2026-11-29T10:00:00.500Z", 0);
+    const answer = await refreshRooms({ store, fetchRoomList: async () => list, now: () => "2026-11-29T11:00:00Z" });
+    expect(answer.nextRefreshAt).toBe("2026-11-30T10:00:00Z");
   });
 });

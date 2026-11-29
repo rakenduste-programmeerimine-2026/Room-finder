@@ -5,7 +5,7 @@ import { createPageFetcher, roomListUrl } from "@/lib/asio/http";
 import { parseRoomList } from "@/lib/asio/parse";
 import type { AsioRoom } from "@/lib/asio/types";
 import { RoomSyncError } from "./plan";
-import { refreshRooms, syncIfDue, type RefreshAnswer, type RoomCatalogueStore, type SyncDeps } from "./sync";
+import { refreshRooms, syncIfDue, toUtcInstant, type RefreshAnswer, type RoomCatalogueStore, type SyncDeps } from "./sync";
 
 /** ASIO's room list, read fresh: never from the shared cache, so a refresh is never hours old. */
 export async function fetchRoomListFresh(): Promise<AsioRoom[]> {
@@ -23,7 +23,7 @@ export function roomStore(): RoomCatalogueStore {
   throw new NotConfiguredError("The room catalogue's sync columns do not exist yet (#53, #57)");
 }
 
-const now = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+const now = () => toUtcInstant(Date.now());
 
 export type RefreshResult = ({ ok: true } & RefreshAnswer) | { ok: false; error: string };
 
@@ -54,6 +54,7 @@ export async function handleRefresh(deps: {
 }
 
 /**
+ * PLACEHOLDER(#40): #40's room-list read calls this; until then the lazy sync never runs.
  * For the room-list read (#40): syncs in the background when due. `schedule` is
  * Next.js `after()`, so the read never waits for ASIO. Never throws.
  */
