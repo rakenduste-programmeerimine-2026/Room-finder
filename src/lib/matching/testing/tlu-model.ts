@@ -4,7 +4,7 @@
  * Modelled on the structure of TLÜ as the project describes it (supabase/seed.sql,
  * docs/ui/mockup.md, the frontend's ASIO-like curricula): rooms in lettered
  * buildings, room groups ranked by the organiser, curricula as ASIO groups per
- * study year with courses, weekly timetables and sessional (Friday–Saturday)
+ * study year with courses, weekly timetables and sessional (Friday–Sunday)
  * study. Every code starts with "DEMO-", as in the seed data (UI-7), so it
  * cannot be mistaken for a real room or group.
  *
@@ -69,12 +69,17 @@ type Week = "teaching" | "exams" | "break";
 /** The autumn break week (26.10–01.11.2026), empty for every sampled group [AUDIT #21]. */
 export const AUTUMN_BREAK = 4;
 /**
- * Teaching to mid-December, a break over Christmas and New Year, exams in
- * January, teaching again from February. With `autumnBreak`, also the week
- * after the October daylight-saving change.
+ * The week of the spring change (22.03.2027): empty for a sampled room and
+ * group, in 2026 too [AUDIT #21 DTI sample]; not known to be university-wide.
  */
-export function weekKind(week: number, autumnBreak = false): Week {
-  if ((week >= 12 && week <= 13) || (autumnBreak && week === AUTUMN_BREAK)) return "break";
+export const SPRING_BREAK = 25;
+/**
+ * Teaching to mid-December, a break over Christmas and New Year, exams in
+ * January, teaching again from February, plus any `extraBreaks` (the autumn
+ * and spring breaks are optional, so the default stays harsher).
+ */
+export function weekKind(week: number, extraBreaks: ReadonlySet<number> = new Set()): Week {
+  if ((week >= 12 && week <= 13) || extraBreaks.has(week)) return "break";
   if (week >= 14 && week <= 17) return "exams";
   return "teaching";
 }
@@ -118,15 +123,16 @@ const EVENT_MINUTES = [30, 60, 60, 90, 90, 120, 120, 150, 240, 300, 480];
  * timetables: teaching blocks (each taken with the week's density), meetings
  * of 30 minutes to 8 hours mostly on :00 or :30 and sometimes on any 5
  * minutes, whole days 08:00–20:00 (for large halls in runs of 1–3 weekdays),
- * and quiet public holidays.
+ * and quiet public holidays. A teaching block is sometimes booked twice, as
+ * when two courses share a room [AUDIT #21 DTI sample: A-402, 9.11].
  */
-function bookings(r: ReturnType<typeof random>, teaching: boolean, hall: boolean, grid: Grid, autumnBreak: boolean): Interval[] {
+function bookings(r: ReturnType<typeof random>, teaching: boolean, hall: boolean, grid: Grid, breaks: ReadonlySet<number>): Interval[] {
   const busy: Interval[] = [];
   const at = (date: string, [from, to]: [number, number]) => busy.push(span(tallinn(date, from), tallinn(date, to)));
   let wholeDays = new Set<number>();
   for (let day = 0; day < SEMESTER_WEEKS * 7; day += 1) {
     const date = addDays(SEMESTER_START, day);
-    const kind = weekKind(Math.floor(day / 7), autumnBreak);
+    const kind = weekKind(Math.floor(day / 7), breaks);
     const wd = weekday(date);
     if (wd === 0) {
       wholeDays = new Set();
@@ -144,7 +150,13 @@ function bookings(r: ReturnType<typeof random>, teaching: boolean, hall: boolean
       continue;
     }
     const density = kind === "break" ? 0.05 : kind === "exams" ? 0.45 : wd < 5 ? 0.88 : wd === 5 ? 0.6 : 0.1;
-    if (teaching) grid.forEach((_, i) => r.next() < density && at(date, lessonSpan(grid, i, 1)));
+    if (teaching) {
+      grid.forEach((_, i) => {
+        if (r.next() >= density) return;
+        at(date, lessonSpan(grid, i, 1));
+        if (r.next() < 0.03) at(date, lessonSpan(grid, i, 1));
+      });
+    }
     for (let m = 0; m < (teaching ? 1 : 4); m += 1) {
       if (r.next() < density) {
         const start = r.next() < 0.8 ? r.int(16, 39) * 30 : r.int(90, 252) * 5;
@@ -166,11 +178,23 @@ function rhythm(r: ReturnType<typeof random>): Rhythm {
   return { from: r.int(18, 20), to: r.int(23, 25), every: 1, offset: 0 }; // starts late, spring part
 }
 
-/** Blocks a lesson spans: about 45 % singles, 50 % doubles over the break, 5 % triples (#21: 8 of 15 lessons were doubles). */
-function lessonLength(r: ReturnType<typeof random>): number {
+/**
+ * Blocks a lesson spans: about 45 % singles, 50 % doubles over the break, 5 %
+ * triples (#21: 8 of 15 lessons were doubles). Sessional groups also have
+ * 4-block days of 450 minutes [AUDIT #21 DTI sample: DTITM-1, 06.12].
+ */
+function lessonLength(r: ReturnType<typeof random>, sessional = false): number {
+  if (sessional && r.next() < 0.08) return 4;
   const roll = r.next();
   return roll < 0.45 ? 1 : roll < 0.95 ? 2 : 3;
 }
+
+/**
+ * Off-grid class starts in local minutes: 08:30, 14:00, 14:45, 16:15, 17:15,
+ * 17:45, 18:00, 18:30 [AUDIT #21 samples], and odd lengths 135–210 minutes.
+ */
+const ODD_STARTS = [510, 840, 885, 975, 1035, 1065, 1080, 1110];
+const ODD_MINUTES = [135, 150, 180, 195, 210];
 
 /**
  * 200 ranked curricula: ASIO groups per study year (a curriculum is one
@@ -191,21 +215,28 @@ function lessonLength(r: ReturnType<typeof random>): number {
  *   10:00, up to three parallel copies; some groups sit exams already in the
  *   last teaching week [AUDIT #21].
  * Classes of one group overlap when lessons share a day (parallel subgroups).
- * Daytime groups study on weekdays. Two part-time kinds: block sessions every
- * 3–5 weeks on 3–6 consecutive days from Monday or Tuesday, also in exam
- * weeks, with parallel subgroups at 08:15 and odd lengths [AUDIT #21,
- * TPNR-2ok]; and Friday–Saturday every other week [UNDERSTANDING, kept as
- * an unconfirmed variant]. Every fourth group has chosen courses.
+ * Daytime groups study on weekdays, and about 3 % of their lessons start off
+ * the grid, some after 17:00 [AUDIT #21 DTI sample: IFIFB-3 at 17:15]. Two
+ * part-time kinds: block sessions every 3–5 weeks on 3–6 consecutive days from
+ * Monday or Tuesday, up to Sunday, also in exam weeks, with parallel subgroups
+ * at 08:15 and odd lengths [AUDIT #21, TPNR-2ok]; and Friday–Sunday sessions
+ * every 3–5 weeks, sometimes from Wednesday, with weekend classes and 450-minute
+ * days [AUDIT #21 DTI sample: DTITM-1]. One highly ranked curriculum has no
+ * classes at all, as a master's group in a week without its session (#21).
+ * Every fourth group has chosen courses.
  */
-function curricula(r: ReturnType<typeof random>, grid: Grid, autumnBreak: boolean): MatchCurriculum[] {
+function curricula(r: ReturnType<typeof random>, grid: Grid, breaks: ReadonlySet<number>): MatchCurriculum[] {
   const last = grid.length - 1;
   const lesson = (blocks: number, first: number) => ({ blocks, first: Math.min(first, last - blocks + 1) });
+  const odd = (): [number, number] => ((s: number): [number, number] => [s, s + r.pick(ODD_MINUTES)])(r.pick(ODD_STARTS));
   return Array.from({ length: 200 }, (_, g) => {
-    const fridaySaturday = g % 5 === 4;
+    if (g === 1) return { classes: [] };
+    const weekend = g % 5 === 4;
     const blockSessions = g % 5 === 3;
-    const days = fridaySaturday ? [4, 5] : [0, 1, 2, 3, 4];
-    const pattern = Array.from({ length: fridaySaturday ? 6 : r.int(10, 18) }, () => {
-      const slot = fridaySaturday && r.next() < 0.85 ? lesson(2, r.pick([1, 3])) : lesson(lessonLength(r), r.int(0, last));
+    const days = weekend ? [4, 5, 6] : [0, 1, 2, 3, 4];
+    const pattern = Array.from({ length: weekend ? r.int(6, 9) : r.int(10, 18) }, () => {
+      const slot =
+        weekend && r.next() < 0.75 ? lesson(2, r.pick([1, 3])) : lesson(lessonLength(r, weekend), r.int(0, last));
       return {
         wd: r.pick(days),
         ...slot,
@@ -228,17 +259,16 @@ function curricula(r: ReturnType<typeof random>, grid: Grid, autumnBreak: boolea
     for (let w = r.int(0, 4); w < SEMESTER_WEEKS; w += r.int(3, 5)) sessionWeeks.add(w);
 
     for (let week = 0; week < SEMESTER_WEEKS; week += 1) {
-      const kind = weekKind(week, autumnBreak);
+      const kind = weekKind(week, breaks);
       const date = (wd: number) => addDays(SEMESTER_START, week * 7 + wd);
       if (kind === "break") continue;
 
       if (blockSessions) {
         if (sessionWeeks.has(week)) {
           const first = r.int(0, 1);
-          for (let wd = first; wd < Math.min(6, first + r.int(3, 6)); wd += 1) {
+          for (let wd = first; wd < Math.min(7, first + r.int(3, 6)); wd += 1) {
             for (let n = r.int(2, 4); n > 0; n -= 1) {
-              const odd = r.next() < 0.15;
-              const span = odd ? ((s: number): [number, number] => [s, s + r.pick([135, 195])])(r.pick([510, 975, 1065, 1110])) : lessonSpan(grid, ...((l) => [l.first, l.blocks] as const)(lesson(lessonLength(r), r.int(0, last))));
+              const span = r.next() < 0.15 ? odd() : lessonSpan(grid, ...((l) => [l.first, l.blocks] as const)(lesson(lessonLength(r, true), r.int(0, last))));
               const c = course();
               for (let copy = r.next() < 0.5 ? 2 : 1; copy > 0; copy -= 1) add(date(wd), span, c);
             }
@@ -249,7 +279,14 @@ function curricula(r: ReturnType<typeof random>, grid: Grid, autumnBreak: boolea
         continue;
       }
 
-      if (emptyWeeks.has(week) || (fridaySaturday && week % 2 === 1)) continue;
+      if (emptyWeeks.has(week) || (weekend && !sessionWeeks.has(week))) continue;
+      if (weekend && kind === "teaching" && r.next() < 0.25) {
+        // A session that starts on Wednesday: Wednesday and Thursday get lessons too.
+        for (const wd of [2, 3]) for (let n = r.int(1, 2); n > 0; n -= 1) {
+          const { blocks, first } = lesson(lessonLength(r, true), r.int(0, last));
+          add(date(wd), lessonSpan(grid, first, blocks), course());
+        }
+      }
       if (week === blockWeek) {
         for (let wd = 0; wd < 5; wd += 1) for (let b = 0; b < Math.min(5, grid.length); b += 1) add(date(wd), lessonSpan(grid, b, 1), `DEMO${g}.101`);
         continue;
@@ -277,7 +314,11 @@ function curricula(r: ReturnType<typeof random>, grid: Grid, autumnBreak: boolea
         } else if (roll < 0.19) {
           ({ blocks, first } = lesson(Math.max(1, Math.min(3, blocks + r.pick([-1, 1]))), first));
         }
-        const span = lessonSpan(grid, first, blocks);
+        let span = lessonSpan(grid, first, blocks);
+        if (!weekend && r.next() < 0.03) {
+          const start = r.pick(ODD_STARTS);
+          span = [start, Math.min(start + span[1] - span[0], 1320)];
+        }
         if (earlyExams && week === 11 && r.next() < 0.3) add(date(wd), [span[0], span[0] + r.pick([60, 120, 180])], l.course);
         else add(date(wd), span, l.course);
       }
@@ -286,7 +327,7 @@ function curricula(r: ReturnType<typeof random>, grid: Grid, autumnBreak: boolea
           const { blocks, first } = lesson(r.int(1, 2), r.int(0, last));
           add(date(r.pick(days)), lessonSpan(grid, first, blocks), course());
         } else {
-          const from = r.int(9, 16) * 60;
+          const from = r.int(9, 18) * 60;
           add(date(r.pick(days)), [from, from + r.int(4, 8) * 15], course());
         }
       }
@@ -333,6 +374,8 @@ export type Scenario = {
   grid?: keyof typeof GRIDS;
   /** Also a break in the week after the October daylight-saving change, as in the real autumn semester (#21). */
   autumnBreak?: boolean;
+  /** Also a break in the week of the March daylight-saving change, as in the DTI sample (#21). */
+  springBreak?: boolean;
 };
 
 /** The hardest realistic search; deterministic for a seed. */
@@ -343,6 +386,10 @@ export function hardestSemester(
   const r = random(seed);
   const grid = GRIDS[scenario.grid ?? "asio"];
   const ranked = rooms(r);
+  const breaks = new Set([
+    ...(scenario.autumnBreak ? [AUTUMN_BREAK] : []),
+    ...(scenario.springBreak ? [SPRING_BREAK] : []),
+  ]);
   return {
     durationMinutes: 90,
     attendees: scenario.attendees,
@@ -351,8 +398,8 @@ export function hardestSemester(
     timeWindows: timeWindows(scenario.windows),
     rooms: ranked.map(({ room, teaching }) => ({
       ...room,
-      busy: bookings(r, teaching, room.complexity === "university_permission", grid, scenario.autumnBreak ?? false),
+      busy: bookings(r, teaching, room.complexity === "university_permission", grid, breaks),
     })),
-    curricula: curricula(r, grid, scenario.autumnBreak ?? false),
+    curricula: curricula(r, grid, breaks),
   };
 }
