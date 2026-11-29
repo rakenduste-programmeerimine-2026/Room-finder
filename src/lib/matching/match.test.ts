@@ -3,6 +3,7 @@ import { match } from "./match";
 import { buildProblem } from "./problem";
 import { enumerationSolver, type Solver } from "./solver";
 import { bruteForceBest, maxRoomsPerStart, randomInput } from "./testing/random-input";
+import { hardestSemester } from "./testing/tlu-model";
 import type { MatchInput } from "./types";
 
 const day = { start: "2026-11-30T22:00:00Z", end: "2026-12-01T22:00:00Z" };
@@ -158,6 +159,60 @@ describe("match, cases found by the test audit", () => {
       code: "invalid_weight",
     });
   });
+
+  it("does not count a curriculum without classes as a clash, but keeps its weight in the score (#22 Decisions: yes)", async () => {
+    const everyStart = { classes: [{ start: "2026-12-01T07:00:00Z", end: "2026-12-01T11:00:00Z" }] };
+    const alone = await match(input({ curricula: [everyStart] }), enumerationSolver);
+    const withEmpty = await match(input({ curricula: [{ classes: [] }, everyStart] }), enumerationSolver);
+    expect(withEmpty.best).toMatchObject({ room: alone.best!.room, start: alone.best!.start });
+    expect(withEmpty.clashes.map((c) => c.curriculum)).toEqual([1]);
+    expect(alone.best!.score).toBe(0); // 1 − 1/1
+    expect(withEmpty.best!.score).toBe(0.67); // 1 − 1/3: the empty first curriculum still weighs 2 of 3
+  });
+
+  it("fits an event exactly into a gap between two bookings, and not into one a minute shorter", async () => {
+    const rooms = input().rooms;
+    const around = (end: string) => [
+      { start: "2026-12-01T07:00:00Z", end: "2026-12-01T08:15:00Z" },
+      { start: end, end: "2026-12-01T10:00:00Z" },
+    ];
+    expect(await best(input({ rooms: [{ ...rooms[0], busy: around("2026-12-01T09:15:00Z") }, rooms[1]] }))).toMatchObject({ room: 0, start: "2026-12-01T08:15:00Z" });
+    expect(await best(input({ rooms: [{ ...rooms[0], busy: around("2026-12-01T09:14:00Z") }, rooms[1]] }))).toMatchObject({ room: 1, start: "2026-12-01T08:00:00Z" });
+  });
+
+  it("breaks a tie in fit by the earlier start, then by rank", async () => {
+    // fit: room 0 = 50 × 2 = 100, room 1 = 100 × 1 = 100.
+    const [a, b] = input().rooms;
+    const tied = (busy: { start: string; end: string }[]) =>
+      input({ weights: { other: 0.5 }, rooms: [{ ...a, complexity: "other", busy }, b] });
+    expect(await best(tied([{ start: "2026-12-01T08:00:00Z", end: "2026-12-01T08:15:00Z" }]))).toMatchObject({ room: 1, start: "2026-12-01T08:00:00Z" });
+    expect(await best(tied([]))).toMatchObject({ room: 0, start: "2026-12-01T08:00:00Z" });
+  });
+
+  it("gives the same answer when a booking is listed twice or touches another", async () => {
+    const rooms = input().rooms;
+    const booking = { start: "2026-12-01T08:00:00Z", end: "2026-12-01T08:30:00Z" };
+    const touching = { start: "2026-12-01T08:30:00Z", end: "2026-12-01T08:45:00Z" };
+    const once = await best(input({ rooms: [{ ...rooms[0], busy: [booking, touching] }, rooms[1]] }));
+    const twice = await best(input({ rooms: [{ ...rooms[0], busy: [booking, booking, touching] }, rooms[1]] }));
+    expect(twice).toEqual(once);
+    expect(once).toMatchObject({ room: 0, start: "2026-12-01T08:45:00Z" });
+  });
+
+  it.each([
+    // Day keys are local midnights in UTC, a day before the local date at 21:00Z or 22:00Z.
+    ["three weekdays of week 6", (day: string) => day >= "2026-11-08" && day < "2026-11-11"],
+    ["the first four Sundays, weekend sessions included", (day: string) => day < "2026-10-26" && new Date(Date.parse(day) + 3 * 3_600_000).getUTCDay() === 0],
+    ["the last three days, across the spring change", (day: string) => day >= "2027-03-25"],
+  ])("matches a brute force on the realistic TLÜ data over %s", async (_name, keep) => {
+    const full = hardestSemester({ windows: "everything", attendees: 40 });
+    const timeWindows = full.timeWindows
+      .map((period) => ({ ...period, days: period.days.filter((d) => keep(d.start)) }))
+      .filter((period) => period.days.length > 0);
+    const slice = { ...full, timeWindows };
+    const result = (await match(slice, enumerationSolver)).best;
+    expect(result && { room: result.room, start: result.start }).toEqual(bruteForceBest(slice));
+  }, 60_000);
 
   it.each([0, 0.005, 1])("accepts a complexity weight of %s", async (weight) => {
     await expect(match(input({ weights: { google_form: weight } }), enumerationSolver)).resolves.toBeDefined();
