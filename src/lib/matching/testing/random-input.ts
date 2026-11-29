@@ -1,6 +1,7 @@
 /** Seeded random search inputs for property tests of the matching. Test code only. */
 import { candidateStarts } from "../candidates";
 import { MINUTE, toInstant, toMs } from "../intervals";
+import type { SolverProblem } from "../problem";
 import { COMPLEXITIES, DEFAULT_COMPLEXITY_WEIGHTS, type Interval, type MatchInput } from "../types";
 
 /** mulberry32: small, deterministic, good enough for tests. */
@@ -85,4 +86,11 @@ export function bruteForceBest(input: MatchInput): { room: number; start: string
     });
   }
   return best === null ? null : { room: (best as { room: number }).room, start: toInstant((best as { start: number }).start) };
+}
+
+/** The most rooms any one start keeps after pruning; at most one per complexity class. */
+export function maxRoomsPerStart(problem: SolverProblem): number {
+  const perStart = new Map<number, number>();
+  for (const start of problem.pairStart) perStart.set(start, (perStart.get(start) ?? 0) + 1);
+  return Math.max(0, ...perStart.values());
 }

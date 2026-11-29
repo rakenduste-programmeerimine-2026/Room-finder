@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import { buildProblem, type SolverProblem } from "./problem";
 import { bestByEnumeration, httpSolver } from "./solver";
 import { random, randomInput } from "./testing/random-input";
+import { hardestSemester } from "./testing/tlu-model";
 
 function python(): string {
   if (process.env.SOLVER_PYTHON) return process.env.SOLVER_PYTHON;
@@ -62,6 +63,9 @@ describe("OR-Tools CP-SAT solver (api/solve.py)", () => {
       ...Array.from({ length: 30 }, (_, i) => tiedProblem(i + 1, 1 + (i % 7), 1 + ((i * 7) % 40))),
       ...Array.from({ length: 100 }, (_, i) => buildProblem(randomInput(i + 1)).problem),
       tiedProblem(999, 200, 100),
+      // The hardest realistic TLÜ semesters (synthetic, testing/tlu-model.ts).
+      buildProblem(hardestSemester()).problem,
+      buildProblem(hardestSemester({ windows: "teaching-weekdays", attendees: null })).problem,
     ];
     const answers = solveInPython(problems);
     answers.forEach((answer, i) => expect(answer, `problem ${i}`).toEqual({ pair: bestByEnumeration(problems[i]) }));

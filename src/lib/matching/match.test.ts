@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { match } from "./match";
 import { buildProblem } from "./problem";
 import { enumerationSolver, type Solver } from "./solver";
-import { bruteForceBest, randomInput } from "./testing/random-input";
+import { bruteForceBest, maxRoomsPerStart, randomInput } from "./testing/random-input";
 import type { MatchInput } from "./types";
 
 const day = { start: "2026-11-30T22:00:00Z", end: "2026-12-01T22:00:00Z" };
@@ -118,6 +118,12 @@ describe("match", () => {
       const i = randomInput(seed);
       const result = await best(i);
       expect(result && { room: result.room, start: result.start }, `seed ${seed}`).toEqual(bruteForceBest(i));
+    }
+  });
+
+  it("keeps at most one room per complexity class at each start on random inputs", () => {
+    for (let seed = 1; seed <= 300; seed += 1) {
+      expect(maxRoomsPerStart(buildProblem(randomInput(seed)).problem), `seed ${seed}`).toBeLessThanOrEqual(5);
     }
   });
 
