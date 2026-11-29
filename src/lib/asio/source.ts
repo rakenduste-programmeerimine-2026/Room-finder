@@ -10,12 +10,17 @@
 import { isMonday, type LocalDate } from "./tallinn";
 import { AsioError, type AsioBooking, type AsioPort, type AsioResource, type AsioRoom } from "./types";
 
-/** Constants are Claude's choices, open to change (#21 Unconfirmed decisions). */
+/**
+ * The budget is Claude's choice (#21 Unconfirmed decisions). The times fit
+ * Vercel's 300 s function limit (#23 Decisions: "Use Vercel's 300 s").
+ */
 export const SEARCH_DEFAULTS = {
   /** (resource, week) loads per search, cache hits and check re-fetches included. */
   budget: 150,
-  /** No new load starts after this many milliseconds. */
-  deadlineMs: 72_000,
+  /** No new search load starts after this many milliseconds. */
+  deadlineMs: 240_000,
+  /** The final check's fresh loads may start until this many milliseconds. */
+  checkDeadlineMs: 270_000,
 };
 
 /** Where the pages come from: the shared cache, or ASIO directly when `fresh`. */
@@ -30,7 +35,7 @@ export function createSearchSource(
   load: { week: WeekLoader; rooms: () => Promise<AsioRoom[]> },
   options: Partial<typeof SEARCH_DEFAULTS & { now: () => number }> = {},
 ): AsioSearchSource {
-  const { budget, deadlineMs, now } = { ...SEARCH_DEFAULTS, now: Date.now, ...options };
+  const { budget, deadlineMs, checkDeadlineMs, now } = { ...SEARCH_DEFAULTS, now: Date.now, ...options };
   const started = now();
   const loaded = new Map<string, Promise<AsioBooking[]>>();
   let used = 0;
@@ -55,7 +60,8 @@ export function createSearchSource(
       if (used >= budget) {
         return Promise.reject(new AsioError("budget", `The search needs more than ${budget} ASIO pages`));
       }
-      if (now() - started >= deadlineMs) {
+      // A fresh load is the final check, which may run after the search's own reads stop.
+      if (now() - started >= (fresh ? checkDeadlineMs : deadlineMs)) {
         return Promise.reject(new AsioError("deadline", "The search ran out of time while reading ASIO"));
       }
       used++;
