@@ -351,7 +351,7 @@ function timeWindows(kind: Scenario["windows"]): TimeWindows {
   const all = Array.from({ length: SEMESTER_WEEKS * 7 }, (_, i) => day(i));
   if (kind === "teaching-weekdays") {
     const days = all
-      .filter((d, i) => weekday(d.date) < 5 && weekKind(Math.floor(i / 7)) === "teaching")
+      .filter((d, i) => weekday(d.date) < 5 && weekKind(Math.floor(i / 7)) === "teaching" && !HOLIDAYS.has(d.date))
       .map((d) => ({ ...span(d.start, d.end), ranges: [span(tallinn(d.date, 480), tallinn(d.date, 1080))] }));
     return [{ source: "tool", start: days[0].start, end: days.at(-1)!.end, days }];
   }

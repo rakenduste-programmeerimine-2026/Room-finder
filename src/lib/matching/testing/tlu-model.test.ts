@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import { MAX_STARTS, MAX_WEEKS, candidateStarts, weekOf } from "../candidates";
 import { mergeSpans, toInstant, toMs } from "../intervals";
 import { MAX_PAIRS, buildProblem } from "../problem";
+import { bestByEnumeration } from "../solver";
 import { COMPLEXITIES } from "../types";
 import { maxRoomsPerStart } from "./random-input";
-import { GRIDS, SEMESTER_START, SEMESTER_WEEKS, hardestSemester, localMinutes, tallinn } from "./tlu-model";
+import { GRIDS, SEMESTER_START, SEMESTER_WEEKS, hardestSemester, localMinutes, tallinn, tallinnOffset } from "./tlu-model";
 
 describe("tallinn", () => {
   it.each([
@@ -100,7 +101,7 @@ describe("hardestSemester", () => {
   });
 
   const weekOfSemester = (iso: string) => Math.floor((toMs(iso) - toMs(`${SEMESTER_START}T00:00:00Z`)) / (7 * 86_400_000));
-  const isSunday = (iso: string) => new Date(toMs(iso) + 3 * 3_600_000).getUTCDay() === 0;
+  const isSunday = (iso: string) => new Date(toMs(iso) + tallinnOffset(toMs(iso)) * 3_600_000).getUTCDay() === 0;
 
   it("has a sessional Sunday filled for six hours or more", () => {
     const sundays = input.curricula.flatMap((c) => {
@@ -177,6 +178,34 @@ describe("hardestSemester", () => {
       return weeks.length > 2 && weeks.length < SEMESTER_WEEKS / 3 && gaps.size > 1;
     });
     expect(sparse).toBe(true);
+  });
+
+  it("makes the clash cost decide on teaching weekdays: no start is free of classes", () => {
+    for (const seed of [2026, 1, 7]) {
+      const { problem } = buildProblem(hardestSemester({ windows: "teaching-weekdays", attendees: null }, seed));
+      const best = bestByEnumeration(problem)!;
+      expect(Math.min(...problem.startClash), `seed ${seed}`).toBeGreaterThan(0);
+      expect(problem.startClash[problem.pairStart[best]], `seed ${seed}`).toBe(Math.min(...problem.startClash));
+      expect(problem.pairStart[best], `seed ${seed}`).toBeGreaterThan(0);
+    }
+  });
+
+  it("moves the answer into the spring break when there is one", () => {
+    const answer = (springBreak: boolean) => {
+      const { problem, starts } = buildProblem(hardestSemester({ windows: "teaching-weekdays", attendees: 40, springBreak }));
+      const best = bestByEnumeration(problem)!;
+      return { clash: problem.startClash[problem.pairStart[best]], start: starts[problem.pairStart[best]] };
+    };
+    const [without, withBreak] = [answer(false), answer(true)];
+    expect(without.clash).toBeGreaterThan(0);
+    expect(withBreak.clash).toBe(0);
+    expect(withBreak.start).toBeGreaterThanOrEqual(toMs("2027-03-21T22:00:00Z"));
+  });
+
+  it("gives Sunday starts a clash cost where weekend sessions meet", () => {
+    const { problem, starts: s } = buildProblem(input);
+    const sundayClash = s.filter((start, j) => isSunday(toInstant(start)) && problem.startClash[j] > 0);
+    expect(sundayClash.length).toBeGreaterThan(0);
   });
 
   it("puts the 100k pair cap at the bound: 5 classes × 20k starts", () => {
