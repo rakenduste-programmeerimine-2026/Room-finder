@@ -81,24 +81,27 @@ export function createSearchesAdapter(
   return {
     async start(input: SearchInput) {
       await ensureAnonymousSession(client);
-      const { data, error } = await client
-        .from("searches")
-        .insert({
-          name: input.name,
-          event_type: input.eventType,
-          duration_minutes: input.durationMinutes,
-          attendees: input.attendees,
-          room_items: input.roomCodes.map((room_code) => ({ room_code })),
-          source_room_group_id: input.roomGroupId,
-          complexity_weights: input.complexityWeights,
-          time_windows: input.timeWindows as unknown as Json,
-          curricula: input.curricula ? (input.curricula.map(toStoredCurriculum) as unknown as Json) : null,
-          source_curriculum_group_id: input.curriculumGroupId,
-          csv_filename: input.csvFilename,
-        })
-        .select("id")
-        .single();
-      if (error) throw new Error(`Otsingu salvestamine ebaõnnestus: ${error.message}`);
+      const row = {
+        name: input.name,
+        event_type: input.eventType,
+        duration_minutes: input.durationMinutes,
+        attendees: input.attendees,
+        room_items: input.roomCodes.map((room_code) => ({ room_code })),
+        source_room_group_id: input.roomGroupId,
+        complexity_weights: input.complexityWeights,
+        time_windows: input.timeWindows as unknown as Json,
+        curricula: input.curricula ? (input.curricula.map(toStoredCurriculum) as unknown as Json) : null,
+        source_curriculum_group_id: input.curriculumGroupId,
+        csv_filename: input.csvFilename,
+      };
+      const insert = (values: typeof row) => client.from("searches").insert(values).select("id").single();
+      let { data, error } = await insert(row);
+      // A source group only remembers where the rooms or curricula came from (data model 4.3):
+      // if it no longer exists, the search is saved without it rather than failing.
+      if (error?.code === "23503" && error.message.includes("searches_source_")) {
+        ({ data, error } = await insert({ ...row, source_room_group_id: null, source_curriculum_group_id: null }));
+      }
+      if (error || !data) throw new Error(`Otsingu salvestamine ebaõnnestus: ${error?.message ?? "no id"}`);
 
       const response = await send(`/api/searches/${data.id}/run`, { method: "POST" });
       if (response.status !== 202) {

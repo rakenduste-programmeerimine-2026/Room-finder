@@ -6,7 +6,7 @@ import { STUCK_AFTER_MS, STUCK_MESSAGE, createSearchesAdapter } from "./searches
 const ID = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
 
 /** Just enough of a Supabase client: an insert that returns an id, and one row to read. */
-function fakeClient(row: Record<string, unknown> | null = null) {
+function fakeClient(row: Record<string, unknown> | null = null, insertErrors: ({ code: string; message: string } | null)[] = []) {
   const inserted: Record<string, unknown>[] = [];
   const client = {
     auth: {
@@ -16,7 +16,8 @@ function fakeClient(row: Record<string, unknown> | null = null) {
     from: () => ({
       insert: (values: Record<string, unknown>) => {
         inserted.push(values);
-        return { select: () => ({ single: async () => ({ data: { id: ID }, error: null }) }) };
+        const error = insertErrors.shift() ?? null;
+        return { select: () => ({ single: async () => (error ? { data: null, error } : { data: { id: ID }, error: null }) }) };
       },
       select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: row, error: null }) }) }),
     }),
@@ -79,6 +80,24 @@ describe("Searches adapter: start", () => {
       },
     ]);
     expect(fetch).toHaveBeenCalledWith(`/api/searches/${ID}/run`, { method: "POST" });
+  });
+
+  it("saves the search without its source groups when a group no longer exists (found in the local end-to-end trial)", async () => {
+    const fkError = { code: "23503", message: 'insert or update on table "searches" violates foreign key constraint "searches_source_room_group_fk"' };
+    const { client, inserted } = fakeClient(null, [fkError]);
+    const fetch = vi.fn(async () => new Response("{}", { status: 202 }));
+    const groups = { ...input, roomGroupId: "11111111-1111-4111-8111-111111111111", curriculumGroupId: "22222222-2222-4222-8222-222222222222" };
+    expect(await createSearchesAdapter(client, { fetch }).start(groups)).toBe(ID);
+    expect(inserted.map((r) => [r.source_room_group_id, r.source_curriculum_group_id])).toEqual([
+      ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"],
+      [null, null],
+    ]);
+  });
+
+  it("does not retry other database errors", async () => {
+    const { client, inserted } = fakeClient(null, [{ code: "23514", message: "violates check constraint" }]);
+    await expect(createSearchesAdapter(client, { fetch: vi.fn() }).start(input)).rejects.toThrow("Otsingu salvestamine ebaõnnestus");
+    expect(inserted).toHaveLength(1);
   });
 
   it("saves no curricula as null (point 1.3 not used)", async () => {
