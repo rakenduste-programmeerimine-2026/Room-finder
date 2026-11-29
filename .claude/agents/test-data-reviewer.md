@@ -11,7 +11,7 @@ First read all of `CLAUDE.md`, including its Standing rules, `docs/matching/solv
 
 You will be given what was learned or written: for example sample ASIO pages, a parser, scraped values, a format, or new matching code. If it is missing, say so and stop.
 
-The generator is `src/lib/matching/testing/tlu-model.ts` (`hardestSemester`), with `random-input.ts`. Its tests are in `testing/tlu-model.test.ts`, `match.test.ts` and `solver.contract.test.ts`. Its assumptions are marked `[UNDERSTANDING]` or described in comments, among them:
+The generator is `src/lib/matching/testing/tlu-model.ts` (`hardestSemester`), with `random-input.ts`. Its tests are in `testing/tlu-model.test.ts`, `match.test.ts` and `solver.contract.test.ts`. Until Pull Request #47 is merged, these files and `docs/matching/solver.md` exist only on the branch `docs/16-solver-choice`: read them with `git show origin/docs/16-solver-choice:<path>`, or in the worktree `experiments/wt-47/` if it exists (#21 Decisions: "Read #47 via git show"). Its assumptions are marked `[UNDERSTANDING]` or described in comments, among them:
 
 - room codes, buildings, capacities, complexity classes and how organisers rank them;
 - class block times, lengths and breaks, and densities per weekday and per week type (teaching, exams, break);
