@@ -5,7 +5,7 @@ import { asioWeeksCovering } from "@/lib/asio/tallinn";
 import type { AsioBooking, AsioPort, AsioResource } from "@/lib/asio/types";
 import { toInstant, toMs } from "@/lib/matching/intervals";
 import { match } from "@/lib/matching/match";
-import { bestByEnumeration, enumerationSolver } from "@/lib/matching/solver";
+import { enumerationSolver, type Solver } from "@/lib/matching/solver";
 import { random } from "@/lib/matching/testing/random-input";
 import type { Interval, MatchInput, TimeWindows } from "@/lib/matching/types";
 import { SearchError, estimateFetches, search, type SearchRequest } from "./search";
@@ -35,7 +35,8 @@ function fakeAsio(data: {
   return { port, loads };
 }
 
-const ports = (asio: AsioPort) => ({ asio, solver: enumerationSolver, chooser: bestByEnumeration });
+// The enumeration oracle stands in for CP-SAT, which the contract tests of #22 compare it with.
+const ports = (asio: AsioPort, solver: Solver = enumerationSolver) => ({ asio, solver });
 const at = (date: string, from: string, to: string): Interval => ({ start: `${date}T${from}:00Z`, end: `${date}T${to}:00Z` });
 
 /** One Tallinn winter day per date (22:00Z to 22:00Z) with one range each. */
@@ -74,6 +75,18 @@ describe("search", () => {
   it("moves past a booking in the first room before trying the second, as the matching ranks fit above start", async () => {
     const asio = fakeAsio({ rooms: { "DEMO-A": [at("2026-12-01", "07:00", "08:15")], "DEMO-B": [] } });
     expect((await search(request(), ports(asio.port))).result.best).toMatchObject({ room: 0, start: "2026-12-01T08:15:00Z" });
+  });
+
+  it("reads the winner's own room when a better-ranked room is too small (found by the random comparison)", async () => {
+    // Room A has 10 seats for 20 attendees, so the solver never sees it; its pages must not stand in for B's.
+    const asio = fakeAsio({ rooms: { "DEMO-A": [], "DEMO-B": [at("2026-12-01", "08:00", "09:00")] } });
+    const rooms = [
+      { code: "DEMO-A", capacity: 10, complexity: "google_form" as const },
+      { code: "DEMO-B", capacity: 30, complexity: "google_form" as const },
+    ];
+    const outcome = await search(request({ attendees: 20, rooms }), ports(asio.port));
+    expect(outcome.result.best).toMatchObject({ room: 1, start: "2026-12-01T09:00:00Z" });
+    expect(asio.loads).not.toContain("room:id-DEMO-A:2026-11-30");
   });
 
   it("leaves out rooms ASIO does not list and answers with the request's room index", async () => {
@@ -162,6 +175,21 @@ describe("search", () => {
     expect(asio.loads.slice(0, 3)).toEqual(["room:id-DEMO-A:2026-11-30", "room:id-DEMO-A:2026-12-07", "room:id-DEMO-B:2026-11-30"]);
   });
 
+  it("asks the solver in every round, and once more to score the winner", async () => {
+    const dates = ["2026-12-01", "2026-12-08", "2026-12-15"];
+    const asio = fakeAsio({ rooms: { "DEMO-A": dates.map((d) => at(d, "06:00", "18:00")), "DEMO-B": [] } });
+    let calls = 0;
+    const counting: Solver = { solve: (problem) => (calls++, enumerationSolver.solve(problem)) };
+    const outcome = await search(request({ timeWindows: windows(...dates.map((d) => [d, "08:00", "10:00"] as [string, string, string])) }), ports(asio.port, counting));
+    expect(calls).toBe(outcome.rounds + 1);
+  });
+
+  it.each([-1, 2.5, 99, null])("fails when the solver answers %s, which is not a pair", async (answer) => {
+    const asio = fakeAsio({ rooms: { "DEMO-A": [] } });
+    const wrong: Solver = { solve: async () => answer };
+    await expect(search(request(), ports(asio.port, wrong))).rejects.toMatchObject({ code: "solver_failed" });
+  });
+
   it("starts over when the fresh check finds the winner booked", async () => {
     const asio = fakeAsio({
       rooms: { "DEMO-A": [], "DEMO-B": [] },
@@ -202,7 +230,7 @@ describe("search", () => {
   });
 
   it("finds the same answer as the matching on all the data, on random searches over three weeks", async () => {
-    for (let seed = 1; seed <= 60; seed++) {
+    for (let seed = 1; seed <= 200; seed++) {
       const r = random(seed);
       const dates = ["2026-12-01", "2026-12-09", "2026-12-17"].slice(0, r.int(1, 3));
       const someIntervals = (count: number) =>

@@ -5,19 +5,20 @@
  * Exact lazy evaluation: a page not read yet counts as empty, so a room is
  * free and a curriculum has no classes in that week. Those optimistic values
  * are lower bounds, so when every page the provisional winner depends on has
- * been read, it is the true optimum. Otherwise those pages are read, topped up
- * with the next pairs' pages so both ASIO slots are busy (#23 Decisions:
- * "Best-first, fill slots"), and the round repeats. The `Solver` (CP-SAT)
- * makes the final choice; a cheaper `Chooser` picks each round's provisional
- * winner. Server code only; no Next.js, no database.
+ * been read, it is the true optimum (proven in Lean, #23). Otherwise those
+ * pages are read, topped up with the next pairs' pages so both ASIO slots are
+ * busy (#23 Decisions: "Best-first, fill slots"), and the round repeats. The
+ * `Solver` (CP-SAT in production) picks the winner in every round (#23
+ * Decisions: "CP-SAT each round as is"); the problem is rebuilt each round.
+ * Server code only; no Next.js, no database.
  */
 import { asioWeeksCovering } from "@/lib/asio/tallinn";
 import type { AsioBooking, AsioPort } from "@/lib/asio/types";
-import { MINUTE, toInstant, toMs } from "@/lib/matching/intervals";
+import { MINUTE, toInstant } from "@/lib/matching/intervals";
 import { match } from "@/lib/matching/match";
 import { buildProblem, type SolverProblem } from "@/lib/matching/problem";
 import type { Solver } from "@/lib/matching/solver";
-import type { Complexity, MatchInput, MatchResult } from "@/lib/matching/types";
+import { MatchError, type Complexity, type MatchInput, type MatchResult } from "@/lib/matching/types";
 import { curriculumClasses, roomBusy } from "./map";
 
 /** A ranked room as the database describes it. */
@@ -31,9 +32,6 @@ export type SearchRequest = Omit<MatchInput, "rooms" | "curricula"> & {
   /** In rank order: index 0 matters most. */
   curricula: SearchCurriculum[];
 };
-
-/** Picks each round's provisional winner: a pair index, or null when no pair is left. */
-export type Chooser = (problem: SolverProblem) => number | null;
 
 export type SearchOutcome = {
   /** `best.room` is an index into `SearchRequest.rooms`. */
@@ -82,10 +80,10 @@ const roomKey = (roomId: string, monday: string): Key => `r|${roomId}|${monday}`
 
 export async function search(
   request: SearchRequest,
-  ports: { asio: AsioPort; solver: Solver; chooser: Chooser },
+  ports: { asio: AsioPort; solver: Solver },
   limits = SEARCH_LIMITS,
 ): Promise<SearchOutcome> {
-  const { asio, solver, chooser } = ports;
+  const { asio, solver } = ports;
   const duration = request.durationMinutes * MINUTE;
 
   // Rooms: by exact code in ASIO's room list; the rest are left out.
@@ -155,28 +153,27 @@ export async function search(
         }
       }
       rounds++;
-      const { problem, starts } = built;
+      const { problem, starts, roomIndex } = built;
+      // The solver sees only rooms that pass the hard constraints; roomIndex maps its rooms back to ours.
+      const roomOf = (pair: number) => rooms[roomIndex[problem.pairRoom[pair]]];
       const order = pairOrder(problem);
-      const provisional = chooser(problem);
+      const provisional = problem.pairRoom.length === 0 ? null : await solver.solve(problem);
       const missing = (pair: number) =>
-        keysOf(rooms[problem.pairRoom[pair]].id, starts[problem.pairStart[pair]]).filter((k) => !pages.has(k));
+        keysOf(roomOf(pair).id, starts[problem.pairStart[pair]]).filter((k) => !pages.has(k));
 
       if (provisional === null) {
         outcome = { result: await match(input, solver), keys: [] };
         break;
       }
-      let batch = missing(provisional);
+      if (!(Number.isInteger(provisional) && provisional >= 0 && provisional < problem.pairRoom.length)) {
+        throw new MatchError("solver_failed", `The solver chose ${String(provisional)}, which is not one of the ${problem.pairRoom.length} pairs.`);
+      }
+      const batch = missing(provisional);
       if (batch.length === 0) {
-        // The provisional winner is exact; CP-SAT makes the final choice on the same problem.
+        // The winner is exact; match() scores it and lists the clashes.
         const result = await match(input, solver);
-        const best = result.best!;
-        const chosenRoom = rooms[best.room];
-        const keys = keysOf(chosenRoom.id, toMs(best.start));
-        batch = keys.filter((k) => !pages.has(k));
-        if (batch.length === 0) {
-          outcome = { result, keys };
-          break;
-        }
+        outcome = { result, keys: keysOf(roomOf(provisional).id, starts[problem.pairStart[provisional]]) };
+        break;
       }
       // Fill both ASIO slots with the next pairs' pages (#23 Decisions).
       const wanted = batch.length + (batch.length % 2);

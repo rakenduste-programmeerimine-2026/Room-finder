@@ -15,7 +15,7 @@ stateDiagram-v2
     Rooms --> Failed: ASIO room list fails
     Rooms --> Round: rooms matched by code
     Round --> Failed: first round and the fewest pages exceed the budget
-    Round --> Reading: the provisional winner, or CP-SAT's choice, needs unread pages
+    Round --> Reading: the solver's winner needs unread pages
     Reading --> Round: pages read
     Reading --> Failed: budget or deadline (AsioError)
     Round --> Done: no pair can fit at all
@@ -30,7 +30,7 @@ stateDiagram-v2
 | State | Meaning | Source |
 |---|---|---|
 | Rooms | the request's room codes are looked up in ASIO's room list | [UNDERSTANDING] a room ASIO does not list is left out (#23 Unconfirmed decisions) |
-| Round | the matching runs on the optimistic input (unread pages are empty); a `Chooser` picks a provisional winner | [REQUIREMENT #23] "Best-first, fill slots (Recommended)"; the chooser is a port until the Lean check decides (#23 Decisions) |
+| Round | the matching runs on the optimistic input (unread pages are empty); the solver (CP-SAT in production) picks the winner | [REQUIREMENT #23] "Best-first, fill slots (Recommended)" and "CP-SAT each round as is" |
 | Reading | the winner's unread pages, topped up to an even number with the next pairs' pages | same |
 | Checking | the winner's pages are read again past the cache | [REQUIREMENT #23] "All winner's pages (Recommended)" |
 | Done | the answer, or no answer when nothing fits | [REQUIREMENT #23] acceptance criteria |
@@ -43,9 +43,8 @@ Initial state: Rooms. Final states: Done, Failed.
 | From | Event | Guard | To | Source |
 |---|---|---|---|---|
 | Round | first round | 2 × (groups + 1) > budget | Failed | [UNDERSTANDING] the pre-flight of #23's design; the fewest pages are every group and one room in one week, read and checked |
-| Round | provisional winner has unread pages | none | Reading | [REQUIREMENT #23] best-first |
-| Round | provisional winner fully read; CP-SAT picks a pair with unread pages | none | Reading | [UNDERSTANDING] CP-SAT and the chooser should agree (unique optimum); if not, the search reads on rather than trust either |
-| Round | provisional winner and CP-SAT's choice fully read | none | Checking | [REQUIREMENT #23] "CP-SAT chooses among the fetched pairs" |
+| Round | the solver's winner has unread pages | none | Reading | [REQUIREMENT #23] best-first |
+| Round | the solver's winner fully read | none | Checking | [REQUIREMENT #23] "CP-SAT chooses among the fetched pairs" |
 | Round | no pair at all | none | Done (best null) | [UNDERSTANDING] the optimistic input is a lower bound, so the real one has no pair either |
 | Checking | fresh pages | room free and clash ≤ before | Done | [REQUIREMENT #23] "A cancelled class only improves the answer." |
 | Checking | fresh pages | room booked or clash rose; recalculations < 2 | Round | [REQUIREMENT #23] "At most 2 recalculations" |
