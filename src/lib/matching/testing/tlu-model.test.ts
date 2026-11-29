@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { MAX_STARTS, MAX_WEEKS, candidateStarts, weekOf } from "../candidates";
-import { toInstant, toMs } from "../intervals";
+import { mergeSpans, toInstant, toMs } from "../intervals";
 import { MAX_PAIRS, buildProblem } from "../problem";
 import { COMPLEXITIES } from "../types";
 import { maxRoomsPerStart } from "./random-input";
-import { SEMESTER_START, SEMESTER_WEEKS, hardestSemester, tallinn } from "./tlu-model";
+import { GRIDS, SEMESTER_START, SEMESTER_WEEKS, hardestSemester, localMinutes, tallinn } from "./tlu-model";
 
 describe("tallinn", () => {
   it.each([
@@ -54,11 +54,60 @@ describe("hardestSemester", () => {
     { windows: "everything", attendees: 40 },
     { windows: "everything", attendees: null },
     { windows: "teaching-weekdays", attendees: null },
+    { windows: "teaching-weekdays", attendees: null, grid: "irregular" },
   ] as const)("keeps at most one room per complexity class at each start (%o)", (scenario) => {
     const { problem, starts: s } = buildProblem(hardestSemester(scenario));
     expect(problem.pairRoom.length).toBeGreaterThan(0);
     expect(maxRoomsPerStart(problem)).toBeLessThanOrEqual(COMPLEXITIES.length);
     expect(problem.pairRoom.length).toBeLessThanOrEqual(COMPLEXITIES.length * s.length);
+  });
+
+  const classes = input.curricula.flatMap((c) => c.classes);
+  const minutes = (i: { start: string; end: string }) => (toMs(i.end) - toMs(i.start)) / 60_000;
+
+  it("puts most classes on ASIO's :15 grid, in winter and in summer time", () => {
+    const onGrid = classes.filter((c) => GRIDS.asio.includes(localMinutes(toMs(c.start))));
+    expect(onGrid.length / classes.length).toBeGreaterThan(0.8);
+    const summer = onGrid.find((c) => c.start < "2026-10-24");
+    const winter = onGrid.find((c) => c.start > "2026-11-01");
+    expect(summer && localMinutes(toMs(summer.start)) % 60).toBe(15);
+    expect(winter && localMinutes(toMs(winter.start)) % 60).toBe(15);
+  });
+
+  it("has single, double and triple lessons and long exam sittings", () => {
+    const lengths = new Set(classes.map(minutes));
+    for (const length of [90, 210, 330, 270]) expect(lengths, `${length} minutes`).toContain(length);
+  });
+
+  it("has groups whose own classes overlap, as parallel subgroups do", () => {
+    const overlapping = input.curricula.some((c) =>
+      c.classes.some((a, i) => c.classes.some((b, j) => i !== j && a.start < b.end && b.start < a.end && (a.start !== b.start || a.end !== b.end))),
+    );
+    expect(overlapping).toBe(true);
+  });
+
+  it("has a sessional Saturday filled for six hours or more", () => {
+    const saturdays = input.curricula.flatMap((c) => {
+      const byDay = new Map<string, { start: number; end: number }[]>();
+      for (const l of c.classes) {
+        const ms = toMs(l.start);
+        if (new Date(ms + 3 * 3_600_000).getUTCDay() !== 6) continue;
+        const key = l.start.slice(0, 10);
+        byDay.set(key, [...(byDay.get(key) ?? []), { start: ms, end: toMs(l.end) }]);
+      }
+      return [...byDay.values()].map((spans) => mergeSpans(spans).reduce((sum, s) => sum + (s.end - s.start) / 60_000, 0));
+    });
+    expect(Math.max(0, ...saturdays)).toBeGreaterThanOrEqual(360);
+  });
+
+  it("has rooms with whole days in a row and bookings of 30 minutes", () => {
+    const busy = input.rooms.flatMap((r) => r.busy);
+    expect(busy.some((b) => minutes(b) <= 30)).toBe(true);
+    const runs = input.rooms.some((r) => {
+      const whole = r.busy.filter((b) => minutes(b) >= 600).map((b) => Math.floor(toMs(b.start) / 86_400_000));
+      return whole.some((d) => whole.includes(d + 1));
+    });
+    expect(runs).toBe(true);
   });
 
   it("puts the 100k pair cap at the bound: 5 classes × 20k starts", () => {

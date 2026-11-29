@@ -88,6 +88,20 @@ describe("match", () => {
     ]);
   });
 
+  it("counts a curriculum once when three of its parallel classes overlap the start", async () => {
+    const at = (start: string, end: string) => ({ start: `2026-12-01T${start}:00Z`, end: `2026-12-01T${end}:00Z` });
+    const nested = { classes: [at("08:00", "09:30"), at("08:00", "09:30"), at("08:00", "11:30")] };
+    const other = { classes: [at("08:30", "09:30")] };
+    const result = await match(
+      input({ timeWindows: [{ ...day, days: [{ ...day, ranges: [{ start: "2026-12-01T08:00:00Z", end: "2026-12-01T09:00:00Z" }] }] }], curricula: [nested, other] }),
+      enumerationSolver,
+    );
+    // Every start clashes with both curricula: 2 + 1 = 3 of a total of 3, so the score is 0.
+    expect(result.best).toMatchObject({ start: "2026-12-01T08:00:00Z", score: 0 });
+    expect(result.clashes.map((c) => c.curriculum)).toEqual([0, 1]);
+    expect(result.clashes[0].conflicts).toEqual([at("08:00", "11:30")]);
+  });
+
   it("lists each clashing course of a curriculum once, with merged conflicts", async () => {
     const lesson = (start: string, end: string, course?: string) => ({ start: `2026-12-01T${start}:00Z`, end: `2026-12-01T${end}:00Z`, course });
     const result = await match(
