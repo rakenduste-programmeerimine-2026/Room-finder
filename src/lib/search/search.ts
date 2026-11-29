@@ -36,19 +36,25 @@ export type SearchRequest = Omit<MatchInput, "rooms" | "curricula"> & {
 export type SearchOutcome = {
   /** `best.room` is an index into `SearchRequest.rooms`. */
   result: MatchResult;
-  /** Room codes ASIO does not list; they were left out (#23 Unconfirmed decisions). */
-  excludedRooms: string[];
   /** Rounds of reading, and how often the final check made the search start over. */
   rounds: number;
   recalculations: number;
 };
 
-export type SearchErrorCode = "budget_too_small" | "unstable";
+export type SearchErrorCode =
+  | "budget_too_small"
+  | "unstable"
+  | "rooms_not_in_asio" // details: the room codes
+  | "rooms_not_in_catalogue" // details: the room codes
+  | "curriculum_without_asio_id"
+  | "not_configured";
 
 export class SearchError extends Error {
   constructor(
     readonly code: SearchErrorCode,
     message: string,
+    /** What the user needs to fix, such as room codes. */
+    readonly details: string[] = [],
   ) {
     super(message);
     this.name = "SearchError";
@@ -86,13 +92,14 @@ export async function search(
   const { asio, solver } = ports;
   const duration = request.durationMinutes * MINUTE;
 
-  // Rooms: by exact code in ASIO's room list; the rest are left out.
+  // Rooms: by exact code in ASIO's room list; one ASIO does not list fails
+  // the search (#23 Decisions: "Fail the search").
   const asioRooms = new Map((await asio.rooms()).map((room) => [room.code, room.id]));
-  const rooms = request.rooms.flatMap((room, index) => {
-    const id = asioRooms.get(room.code);
-    return id === undefined ? [] : [{ ...room, id, index }];
-  });
-  const excludedRooms = request.rooms.filter((room) => !asioRooms.has(room.code)).map((room) => room.code);
+  const missingRooms = request.rooms.filter((room) => !asioRooms.has(room.code)).map((room) => room.code);
+  if (missingRooms.length > 0) {
+    throw new SearchError("rooms_not_in_asio", `ASIO does not list ${missingRooms.join(", ")}`, missingRooms);
+  }
+  const rooms = request.rooms.map((room, index) => ({ ...room, id: asioRooms.get(room.code)!, index }));
   const groups = [...new Set(request.curricula.flatMap((c) => c.groups))];
 
   const pages = new Map<Key, AsioBooking[]>();
@@ -189,7 +196,7 @@ export async function search(
 
     const best = outcome.result.best;
     if (best === null) {
-      return { result: outcome.result, excludedRooms, rounds, recalculations };
+      return { result: outcome.result, rounds, recalculations };
     }
 
     // The final check (#23 Decisions: "All winner's pages"): read them past the
@@ -200,7 +207,7 @@ export async function search(
     const roomNowBooked = input.rooms[best.room].busy.some((b) => b.start < best.end && best.start < b.end);
     if (!roomNowBooked && clashAt(input, best.start, best.end) <= before) {
       const room = rooms[best.room].index;
-      return { result: { ...outcome.result, best: { ...best, room } }, excludedRooms, rounds, recalculations };
+      return { result: { ...outcome.result, best: { ...best, room } }, rounds, recalculations };
     }
     if (recalculations === limits.maxRecalculations) {
       throw new SearchError("unstable", "ASIO changed while the search was checking its answer; try again in a moment.");

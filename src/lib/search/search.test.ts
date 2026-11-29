@@ -89,11 +89,10 @@ describe("search", () => {
     expect(asio.loads).not.toContain("room:id-DEMO-A:2026-11-30");
   });
 
-  it("leaves out rooms ASIO does not list and answers with the request's room index", async () => {
+  it("fails, naming them, when ASIO does not list some of the rooms (#23: Fail the search)", async () => {
     const asio = fakeAsio({ rooms: { "DEMO-B": [] } });
-    const outcome = await search(request(), ports(asio.port));
-    expect(outcome.excludedRooms).toEqual(["DEMO-A"]);
-    expect(outcome.result.best).toMatchObject({ room: 1, start: "2026-12-01T08:00:00Z" });
+    await expect(search(request(), ports(asio.port))).rejects.toMatchObject({ code: "rooms_not_in_asio", details: ["DEMO-A"] });
+    expect(asio.loads).toEqual([]);
   });
 
   it("avoids a curriculum's class and reports it when it cannot", async () => {
@@ -107,7 +106,7 @@ describe("search", () => {
 
     const forced = await search(
       request({ timeWindows: windows(["2026-12-01", "08:00", "09:00"]), curricula: [{ groups: ["DEMO-1"], courses: ["DEM6001.DT"] }] }),
-      ports(fakeAsio({ rooms: { "DEMO-A": [] }, groups: { "DEMO-1": [{ ...at("2026-12-01", "08:00", "09:00"), courses: ["DEM6001.DT"] }] } }).port),
+      ports(fakeAsio({ rooms: { "DEMO-A": [], "DEMO-B": [] }, groups: { "DEMO-1": [{ ...at("2026-12-01", "08:00", "09:00"), courses: ["DEM6001.DT"] }] } }).port),
     );
     expect(forced.result.clashes).toEqual([{ curriculum: 0, course: "DEM6001.DT", conflicts: [at("2026-12-01", "08:00", "09:00")] }]);
   });
@@ -185,7 +184,7 @@ describe("search", () => {
   });
 
   it.each([-1, 2.5, 99, null])("fails when the solver answers %s, which is not a pair", async (answer) => {
-    const asio = fakeAsio({ rooms: { "DEMO-A": [] } });
+    const asio = fakeAsio({ rooms: { "DEMO-A": [], "DEMO-B": [] } });
     const wrong: Solver = { solve: async () => answer };
     await expect(search(request(), ports(asio.port, wrong))).rejects.toMatchObject({ code: "solver_failed" });
   });
@@ -211,7 +210,7 @@ describe("search", () => {
   });
 
   it("refuses at once when even the fewest pages exceed the budget", async () => {
-    const asio = fakeAsio({ rooms: { "DEMO-A": [] } });
+    const asio = fakeAsio({ rooms: { "DEMO-A": [], "DEMO-B": [] } });
     const curricula = Array.from({ length: 75 }, (_, i) => ({ groups: [`DEMO-${i}`], courses: null }));
     // (75 groups + 1 room) × 2 = 152 > 150.
     await expect(search(request({ curricula }), ports(asio.port))).rejects.toBeInstanceOf(SearchError);
