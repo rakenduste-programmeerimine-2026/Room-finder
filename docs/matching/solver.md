@@ -70,7 +70,8 @@ The estimate is about 10k pairs left. More than 100k pairs after pruning fails t
 ## Solving `[AUDIT performance-analyst, #16]`
 
 - One Boolean per pair, `AddExactlyOne`.
-- One solve per tier, each fixing the previous tier's optimum and starting from its solution as a hint. A single weighted objective could overflow 64-bit integers at these sizes.
+- One solve per tier, each fixing the previous tier's optimum. A single weighted objective could overflow 64-bit integers at these sizes.
+- No solution hints `[DECISION #22]`. Any single pair is a valid solution and presolve finds each optimum almost at once, so hints save nothing. Measured locally: at 100k pairs, adding them cost about 0.86 s per tier, and dropping them brought the solve from 9.4 s to 6.0 s (10k pairs: 0.66 s). **When solver functionality is added** (several events at once, constraints that link pairs), an independent agent (`performance-analyst`) checks whether hints are worth adding back.
 - `num_workers = 1`: the function has about one vCPU, and one worker keeps ties deterministic.
 - Complexity weights become integers with `Math.round(w * 100)`, never `w * 100`.
 

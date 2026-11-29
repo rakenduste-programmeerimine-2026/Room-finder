@@ -64,6 +64,13 @@ def solve(problem):
     # Lexicographic tiers, each minimised and then fixed (one solve per tier,
     # so no scaled objective can overflow). Start index then room rank makes
     # the optimum unique.
+    #
+    # No solution hints (#22). Any single pair is a valid solution and presolve
+    # finds each tier's optimum almost at once, so a hint from the previous tier
+    # saves nothing; at 100k pairs adding it cost about 0.86 s per tier, more
+    # than the solve. When solver functionality is added (for example several
+    # events at once, or constraints that link pairs), have an independent agent
+    # (performance-analyst) check whether hints are worth adding back.
     tiers = [
         [start_clash[s] for s in pair_start],
         [-room_fit[r] for r in pair_room],
@@ -80,9 +87,6 @@ def solve(problem):
         if solver.solve(model) != cp_model.OPTIMAL:
             raise SolveError("no proven optimum within the time limit")
         model.add(objective == round(solver.objective_value))
-        model.clear_hints()
-        for variable in chosen:
-            model.add_hint(variable, solver.boolean_value(variable))
 
     return {"pair": next(i for i, v in enumerate(chosen) if solver.boolean_value(v))}
 
