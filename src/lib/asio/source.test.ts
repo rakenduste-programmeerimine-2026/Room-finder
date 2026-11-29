@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
-import { createSearchSource } from "./source";
+import { SEARCH_DEFAULTS, createSearchSource } from "./source";
 import type { AsioBooking, AsioResource } from "./types";
 
 const room = (id: string): AsioResource => ({ kind: "room", id });
@@ -90,5 +90,59 @@ describe("createSearchSource", () => {
     await expect(source.week(room("1"), MONDAY)).rejects.toThrow("down");
     await expect(source.week(room("1"), MONDAY)).rejects.toThrow("down");
     expect(week).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("createSearchSource, cases found by the test audit", () => {
+  it("keeps its chosen budget and deadline", () => {
+    expect(SEARCH_DEFAULTS).toEqual({ budget: 150, deadlineMs: 72_000 });
+  });
+
+  it("allows 150 loads by default and starts none at 72 s", async () => {
+    const { source } = setup();
+    const weeks = Array.from({ length: 150 }, (_, i) => source.week(room(String(i)), MONDAY));
+    await Promise.all(weeks);
+    await expect(source.week(room("150"), MONDAY)).rejects.toMatchObject({ kind: "budget" });
+
+    const late = setup();
+    late.tick(71_999);
+    await expect(late.source.week(room("1"), MONDAY)).resolves.toHaveLength(1);
+    late.tick(1);
+    await expect(late.source.week(room("2"), MONDAY)).rejects.toMatchObject({ kind: "deadline" });
+  });
+
+  it("answers a week already loaded after the budget is used up", async () => {
+    const { source, week } = setup({ budget: 1 });
+    await source.week(room("1"), MONDAY);
+    await expect(source.week(room("1"), MONDAY)).resolves.toHaveLength(1);
+    expect(week).toHaveBeenCalledTimes(1);
+    expect(source.used).toBe(1);
+  });
+
+  it("rejects the fresh check of a cached week once the budget is used up", async () => {
+    const { source } = setup({ budget: 1 });
+    await source.week(room("1"), MONDAY);
+    await expect(source.week(room("1"), MONDAY, { fresh: true })).rejects.toMatchObject({ kind: "budget" });
+  });
+
+  it("answers a later plain request with a failed fresh load", async () => {
+    const { source, week } = setup();
+    week.mockRejectedValueOnce(new Error("down"));
+    await expect(source.week(room("1"), MONDAY, { fresh: true })).rejects.toThrow("down");
+    await expect(source.week(room("1"), MONDAY)).rejects.toThrow("down");
+    expect(week).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers the room list after the deadline once it is loaded, and keeps a failure", async () => {
+    const ok = setup({ deadlineMs: 1000 });
+    await ok.source.rooms();
+    ok.tick(5000);
+    await expect(ok.source.rooms()).resolves.toEqual([]);
+
+    const failing = setup();
+    failing.rooms.mockRejectedValueOnce(new Error("down"));
+    await expect(failing.source.rooms()).rejects.toThrow("down");
+    await expect(failing.source.rooms()).rejects.toThrow("down");
+    expect(failing.rooms).toHaveBeenCalledTimes(1);
   });
 });

@@ -107,3 +107,30 @@ describe("addDays and isMonday", () => {
     expect(isMonday(date)).toBe(monday);
   });
 });
+
+describe("Tallinn edges, cases found by the test audit", () => {
+  it.each([
+    ["2026-10-25", 3 * 60, "2026-10-25T00:00:00Z"], // first minute of the repeated hour: the earlier instant
+    ["2026-10-25", 3 * 60 + 59, "2026-10-25T00:59:00Z"], // last minute of it
+    ["2026-11-09", 1439, "2026-11-09T21:59:00Z"], // last minute of a day
+    ["2026-10-25", 1440, "2026-10-25T22:00:00Z"], // end of the 25-hour day
+    ["2027-03-28", 1440, "2027-03-28T21:00:00Z"], // end of the 23-hour day
+  ])("%s at minute %i → %s", (date, minutes, utc) => {
+    expect(tallinnToUtc(date, minutes)).toBe(utc);
+  });
+
+  it.each([
+    ["2026-10-24T20:59:59Z", "2026-10-24"],
+    ["2026-10-24T21:00:00Z", "2026-10-25"], // midnight before the autumn change, still summer time
+    ["2026-10-25T21:59:59Z", "2026-10-25"],
+    ["2026-10-25T22:00:00Z", "2026-10-26"], // midnight after it, winter time
+    ["2027-03-27T21:59:59Z", "2027-03-27"],
+    ["2027-03-27T22:00:00Z", "2027-03-28"],
+  ])("tallinnDateOf(%s) is %s", (instant, date) => {
+    expect(tallinnDateOf(instant)).toBe(date);
+  });
+
+  it("rejects an interval whose end is not an instant", () => {
+    expect(() => asioWeeksCovering("2026-11-10T08:00:00Z", "later")).toThrow(RangeError);
+  });
+});
