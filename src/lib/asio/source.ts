@@ -12,7 +12,9 @@ import { AsioError, type AsioBooking, type AsioPort, type AsioResource, type Asi
 
 /**
  * The budget is Claude's choice (#21 Unconfirmed decisions). The times fit
- * Vercel's 300 s function limit (#23 Decisions: "Use Vercel's 300 s").
+ * Vercel's 300 s function limit (#23 Decisions: "Use Vercel's 300 s"), with
+ * room after the check for CP-SAT's 15 s and the database write ("Tighten +
+ * stuck rule"). They count from `startedAt`, the request's start.
  */
 export const SEARCH_DEFAULTS = {
   /** (resource, week) loads per search, cache hits and check re-fetches included. */
@@ -20,7 +22,7 @@ export const SEARCH_DEFAULTS = {
   /** No new search load starts after this many milliseconds. */
   deadlineMs: 240_000,
   /** The final check's fresh loads may start until this many milliseconds. */
-  checkDeadlineMs: 270_000,
+  checkDeadlineMs: 250_000,
 };
 
 /** Where the pages come from: the shared cache, or ASIO directly when `fresh`. */
@@ -33,10 +35,10 @@ export type AsioSearchSource = AsioPort & {
 
 export function createSearchSource(
   load: { week: WeekLoader; rooms: () => Promise<AsioRoom[]> },
-  options: Partial<typeof SEARCH_DEFAULTS & { now: () => number }> = {},
+  options: Partial<typeof SEARCH_DEFAULTS & { now: () => number; startedAt: number }> = {},
 ): AsioSearchSource {
   const { budget, deadlineMs, checkDeadlineMs, now } = { ...SEARCH_DEFAULTS, now: Date.now, ...options };
-  const started = now();
+  const started = options.startedAt ?? now();
   const loaded = new Map<string, Promise<AsioBooking[]>>();
   let used = 0;
   let roomList: Promise<AsioRoom[]> | undefined;

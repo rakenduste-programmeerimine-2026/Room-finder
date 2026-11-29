@@ -39,10 +39,17 @@ async function cachedRooms(): Promise<AsioRoom[]> {
   return parseRoomList(await fetchPage(roomListUrl()));
 }
 
-/** A new ASIO source with its own budget and deadline; create one per search. */
-export function createAsioSearch(): AsioSearchSource {
-  return createSearchSource({
-    week: (resource, monday, fresh) => (fresh ? loadWeek(resource, monday) : cachedWeek(resource, monday)),
-    rooms: cachedRooms,
-  });
+/**
+ * A new ASIO source with its own budget and deadlines; create one per search.
+ * `startedAt` is when the request began (epoch ms), so the deadlines leave
+ * room within the function's time limit.
+ */
+export function createAsioSearch(startedAt?: number): AsioSearchSource {
+  return createSearchSource(
+    {
+      week: (resource, monday, fresh) => (fresh ? loadWeek(resource, monday) : cachedWeek(resource, monday)),
+      rooms: cachedRooms,
+    },
+    startedAt === undefined ? {} : { startedAt },
+  );
 }
