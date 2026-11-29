@@ -52,7 +52,7 @@ Use the latest stable versions.
 ## Workflow for every prompt that changes code
 
 1. **Check for conflicts.** Run the `prompt-conflict-reviewer` agent before changing code. If it finds a conflict, explain it and get explicit confirmation before implementing. Never silently override an earlier requirement.
-2. **Find or create the GitHub Issue.** Check `gh issue list` for an existing issue first, so no duplicates are created. If none fits, create one with `gh issue create`. Then create a feature branch for it from `main`.
+2. **Find or create the GitHub Issue.** Check `gh issue list` for an existing issue first, so no duplicates are created. If none fits, create one with `gh issue create`. Then create a feature branch for it from `main`, and set the issue to In progress on the project board (`project-planning` skill, "Keep the board in sync").
 3. **Record decisions.** Add new requirements, approved decisions and answers to clarifying questions to the issue description under "Decisions", quoted exactly, or to the Pull Request description when it is prepared (Standing rule 1). Do not record prompts as comments.
 4. **Audit libraries.** Before code for a common, cross-domain task, run the `library-auditor` agent. Ask the user about anything it flags.
 5. **Analyze performance.** Before new server code or compute-heavy code, such as the ASIO scraper or the time and room matching, run the `performance-analyst` agent.
