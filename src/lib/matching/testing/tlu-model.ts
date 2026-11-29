@@ -321,7 +321,13 @@ function curricula(r: ReturnType<typeof random>, grid: Grid, breaks: ReadonlySet
           span = [start, Math.min(start + span[1] - span[0], 1320)];
         }
         if (earlyExams && week === 11 && r.next() < 0.3) add(date(wd), [span[0], span[0] + r.pick([60, 120, 180])], l.course);
-        else add(date(wd), span, l.course);
+        else {
+          add(date(wd), span, l.course);
+          // A shared lecture listing both chosen courses arrives as one class per
+          // code with the same interval (#23) [UNDERSTANDING: none in 603 sampled
+          // bookings; #21 Decisions: "assume both are possible"].
+          if (chosen && l.course === `DEMO${g}.101` && r.next() < 0.05) add(date(wd), span, `DEMO${g}.102`);
+        }
       }
       if (r.next() < 0.25) {
         if (r.next() < 0.5) {

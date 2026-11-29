@@ -103,6 +103,21 @@ describe("match", () => {
     expect(result.clashes[0].conflicts).toEqual([at("08:00", "11:30")]);
   });
 
+  it("counts a shared lecture once for its curriculum but lists it under each chosen course", async () => {
+    const at = (from: string, to: string) => ({ start: `2026-12-01T${from}:00Z`, end: `2026-12-01T${to}:00Z` });
+    const other = { classes: [at("08:00", "09:00")] };
+    const single = await match(input({ curricula: [{ classes: [{ ...at("07:00", "11:00"), course: "C1" }] }, other] }), enumerationSolver);
+    const shared = await match(
+      input({ curricula: [{ classes: [{ ...at("07:00", "11:00"), course: "C1" }, { ...at("07:00", "11:00"), course: "C2" }] }, other] }),
+      enumerationSolver,
+    );
+    expect(shared.best).toEqual(single.best);
+    expect(shared.clashes.filter((c) => c.curriculum === 0)).toEqual([
+      { curriculum: 0, course: "C1", conflicts: [at("07:00", "11:00")] },
+      { curriculum: 0, course: "C2", conflicts: [at("07:00", "11:00")] },
+    ]);
+  });
+
   it("lists each clashing course of a curriculum once, with merged conflicts", async () => {
     const lesson = (start: string, end: string, course?: string) => ({ start: `2026-12-01T${start}:00Z`, end: `2026-12-01T${end}:00Z`, course });
     const result = await match(

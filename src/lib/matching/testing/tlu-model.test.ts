@@ -124,6 +124,13 @@ describe("hardestSemester", () => {
     expect(some).toBe(true);
   });
 
+  it("has shared lectures: one interval under two chosen courses", () => {
+    const shared = input.curricula.some((c) =>
+      c.classes.some((a, i) => c.classes.some((b, j) => i < j && a.start === b.start && a.end === b.end && a.course && b.course && a.course !== b.course)),
+    );
+    expect(shared).toBe(true);
+  });
+
   it("has a highly ranked curriculum with no classes at all", () => {
     expect(input.curricula.findIndex((c) => c.classes.length === 0)).toBe(1);
   });
