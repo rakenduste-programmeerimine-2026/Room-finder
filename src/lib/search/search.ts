@@ -55,7 +55,7 @@ export class SearchError extends Error {
   }
 }
 
-/** Constants are Claude's choices, open to change (#23 Unconfirmed decisions). */
+/** The budget and the 2 recalculations come from the #21 design (#23); open to change. */
 export const SEARCH_LIMITS = { budget: 150, maxRecalculations: 2 };
 
 /**
@@ -171,7 +171,8 @@ export async function search(
       const batch = missing(provisional);
       if (batch.length === 0) {
         // The winner is exact; match() scores it and lists the clashes.
-        const result = await match(input, solver);
+        // The round already chose this pair; match() rebuilds the same problem and scores it without a second solve.
+        const result = await match(input, { solve: async () => provisional });
         outcome = { result, keys: keysOf(roomOf(provisional).id, starts[problem.pairStart[provisional]]) };
         break;
       }

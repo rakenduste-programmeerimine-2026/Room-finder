@@ -175,13 +175,13 @@ describe("search", () => {
     expect(asio.loads.slice(0, 3)).toEqual(["room:id-DEMO-A:2026-11-30", "room:id-DEMO-A:2026-12-07", "room:id-DEMO-B:2026-11-30"]);
   });
 
-  it("asks the solver in every round, and once more to score the winner", async () => {
+  it("asks the solver once per round, and not again to score the winner", async () => {
     const dates = ["2026-12-01", "2026-12-08", "2026-12-15"];
     const asio = fakeAsio({ rooms: { "DEMO-A": dates.map((d) => at(d, "06:00", "18:00")), "DEMO-B": [] } });
     let calls = 0;
     const counting: Solver = { solve: (problem) => (calls++, enumerationSolver.solve(problem)) };
     const outcome = await search(request({ timeWindows: windows(...dates.map((d) => [d, "08:00", "10:00"] as [string, string, string])) }), ports(asio.port, counting));
-    expect(calls).toBe(outcome.rounds + 1);
+    expect(calls).toBe(outcome.rounds);
   });
 
   it.each([-1, 2.5, 99, null])("fails when the solver answers %s, which is not a pair", async (answer) => {
