@@ -56,6 +56,7 @@ describe("hardestSemester", () => {
     { windows: "teaching-weekdays", attendees: null },
     { windows: "teaching-weekdays", attendees: null, grid: "irregular" },
     { windows: "everything", attendees: 40, autumnBreak: true },
+    { windows: "everything", attendees: 40, springBreak: true },
   ] as const)("keeps at most one room per complexity class at each start (%o)", (scenario) => {
     const { problem, starts: s } = buildProblem(hardestSemester(scenario));
     expect(problem.pairRoom.length).toBeGreaterThan(0);
@@ -75,9 +76,19 @@ describe("hardestSemester", () => {
     expect(winter && localMinutes(toMs(winter.start)) % 60).toBe(15);
   });
 
-  it("has single, double and triple lessons and long exam sittings", () => {
+  it("has single to 4-block lessons, odd lengths and long exam sittings", () => {
     const lengths = new Set(classes.map(minutes));
-    for (const length of [90, 210, 330, 270]) expect(lengths, `${length} minutes`).toContain(length);
+    for (const length of [90, 210, 330, 450, 150, 270]) expect(lengths, `${length} minutes`).toContain(length);
+  });
+
+  it("starts some weekday classes off the grid after 17:00", () => {
+    const late = classes.filter((c) => {
+      const ms = toMs(c.start);
+      const local = localMinutes(ms);
+      const day = new Date(ms + 3 * 3_600_000).getUTCDay();
+      return day >= 1 && day <= 5 && local > 17 * 60 && !GRIDS.asio.includes(local);
+    });
+    expect(late.length).toBeGreaterThan(0);
   });
 
   it("has groups whose own classes overlap, as parallel subgroups do", () => {
@@ -87,18 +98,37 @@ describe("hardestSemester", () => {
     expect(overlapping).toBe(true);
   });
 
-  it("has a sessional Saturday filled for six hours or more", () => {
-    const saturdays = input.curricula.flatMap((c) => {
+  const weekOfSemester = (iso: string) => Math.floor((toMs(iso) - toMs(`${SEMESTER_START}T00:00:00Z`)) / (7 * 86_400_000));
+  const isSunday = (iso: string) => new Date(toMs(iso) + 3 * 3_600_000).getUTCDay() === 0;
+
+  it("has a sessional Sunday filled for six hours or more", () => {
+    const sundays = input.curricula.flatMap((c) => {
       const byDay = new Map<string, { start: number; end: number }[]>();
       for (const l of c.classes) {
-        const ms = toMs(l.start);
-        if (new Date(ms + 3 * 3_600_000).getUTCDay() !== 6) continue;
+        if (!isSunday(l.start)) continue;
         const key = l.start.slice(0, 10);
-        byDay.set(key, [...(byDay.get(key) ?? []), { start: ms, end: toMs(l.end) }]);
+        byDay.set(key, [...(byDay.get(key) ?? []), { start: toMs(l.start), end: toMs(l.end) }]);
       }
       return [...byDay.values()].map((spans) => mergeSpans(spans).reduce((sum, s) => sum + (s.end - s.start) / 60_000, 0));
     });
-    expect(Math.max(0, ...saturdays)).toBeGreaterThanOrEqual(360);
+    expect(Math.max(0, ...sundays)).toBeGreaterThanOrEqual(360);
+  });
+
+  it("has groups with Sunday classes in under a third of the weeks", () => {
+    const some = input.curricula.some((c) => {
+      const weeks = new Set(c.classes.filter((l) => isSunday(l.start)).map((l) => weekOfSemester(l.start)));
+      return weeks.size > 1 && weeks.size < SEMESTER_WEEKS / 3;
+    });
+    expect(some).toBe(true);
+  });
+
+  it("has a highly ranked curriculum with no classes at all", () => {
+    expect(input.curricula.findIndex((c) => c.classes.length === 0)).toBe(1);
+  });
+
+  it("has rooms with the same booking twice, as when two courses share a room", () => {
+    const twice = input.rooms.some((r) => r.busy.some((a, i) => r.busy.some((b, j) => i < j && a.start === b.start && a.end === b.end)));
+    expect(twice).toBe(true);
   });
 
   it("has rooms with whole days in a row and bookings of 30 minutes", () => {
@@ -116,6 +146,15 @@ describe("hardestSemester", () => {
     const [from, to] = [toMs("2026-10-25T21:00:00Z"), toMs("2026-11-01T22:00:00Z")];
     const inBreak = withBreak.curricula.flatMap((c) => c.classes).filter((c) => toMs(c.start) >= from && toMs(c.start) < to);
     expect(inBreak).toEqual([]);
+  });
+
+  it("can give every group a spring break in the week of the March change", () => {
+    const withBreak = hardestSemester({ windows: "everything", attendees: 40, springBreak: true });
+    const [from, to] = [toMs("2027-03-21T22:00:00Z"), toMs("2027-03-28T21:00:00Z")];
+    const inBreak = withBreak.curricula.flatMap((c) => c.classes).filter((c) => toMs(c.start) >= from && toMs(c.start) < to);
+    expect(inBreak).toEqual([]);
+    const teaching = input.curricula.flatMap((c) => c.classes).filter((c) => toMs(c.start) >= from && toMs(c.start) < to);
+    expect(teaching.length).toBeGreaterThan(0); // the default keeps it a teaching week
   });
 
   it("spreads exam weeks over several days with up to three parallel copies", () => {
