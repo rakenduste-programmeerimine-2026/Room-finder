@@ -17,13 +17,13 @@ One search chooses exactly one pair (room `r`, start `t`) for an event of `durat
 **Candidates** `[UNCONFIRMED #16]`
 
 - Rooms: the search's `room_items`, rank `i` from 0 to `n − 1`.
-- Starts: every 15 minutes inside each range without slots, from `range.start` to `range.end − d`. Overlapping ranges are merged first. A range with slots offers only its slots, each an exact start `[slot.start, slot.start + d)`; a slot must be at least `d` long. The 15-minute step is the same in UTC and in Tallinn local time, because the offset is a whole number of hours.
+- Starts: every 15 minutes inside each range without slots, from `range.start` to `range.end − d`. Overlapping and touching ranges of the same day are joined first, also across a tool and a CSV period; ranges of two days never are. A range with slots offers only its slots, each an exact start `[slot.start, slot.start + d)`; a slot must be at least `d` long. The 15-minute step is the same in UTC and in Tallinn local time, because the offset is a whole number of hours.
 
 **Hard constraints** (a pair that breaks one is never sent to the solver)
 
 - The room has no ASIO booking overlapping `[t, t + d)`.
 - `rooms.capacity ≥ attendees`, when `attendees` is given.
-- `[t, t + d)` lies inside one of the user's ranges.
+- `[t, t + d)` lies inside the union of one day's ranges (data model 5.4: "the solver takes the union") `[UNCONFIRMED #22]`.
 - The room's complexity weight is above 0 `[UNCONFIRMED #16]`.
 
 **Objective**, lexicographic, in this order `[UNCONFIRMED #16]`
@@ -55,8 +55,8 @@ flowchart LR
 ```
 
 - **TypeScript:** reading the search, scraping and caching, candidates, hard constraints, clash costs, pruning, and checking the solver's answer (the chosen pair must be one that was sent; TypeScript recomputes the score).
-- **Python:** only the CP-SAT model and solve, about 50–80 lines, a plain handler with no web framework `[UNCONFIRMED #16]`.
-- **Ports and adapters:** a `SolverPort` in TypeScript with an HTTP adapter for Python. Plain enumeration in TypeScript is the stub adapter and the test oracle, never a production fallback `[DECISION #16]`.
+- **Python:** only the CP-SAT model and solve, about 130 lines with the HTTP handler and the command line for tests, a plain handler with no web framework `[UNCONFIRMED #16]`.
+- **Ports and adapters:** a `Solver` port in TypeScript (`src/lib/matching/solver.ts`) with an HTTP adapter for Python. Plain enumeration in TypeScript is the stub adapter and the test oracle, never a production fallback `[DECISION #16]`.
 
 ## Pruning before the solver `[AUDIT performance-analyst, #16]`
 
@@ -82,7 +82,10 @@ The estimate is about 10k pairs left. More than 100k pairs after pruning fails t
 | Search horizon | ≤ about 26 ASIO fetch weeks |
 | Candidate starts | ≤ about 20k |
 | Pairs after pruning | ≤ 100k |
-| Solver budget, including cold start | about 15 s |
+| Solver call from TypeScript, including cold start | 15 s |
+| CP-SAT time limit, all tiers together | 10 s |
+| Request body of the Python function | ≤ 4.5 MB (413 above, 400 when empty) |
+| Displayed score | rounded to 2 decimals |
 | Internal search deadline | about 100 s, below the frontend's 120 s give-up |
 
 A cap exceeded, a solver error or a solver timeout sets `status = failed` with a clear `error` `[DECISION #16]`.
@@ -97,7 +100,7 @@ A cap exceeded, a solver error or a solver timeout sets `status = failed` with a
 
 - TypeScript only (`CLAUDE.md` Stack). A contract test sends random and boundary instances to the Python solver and checks that its pair equals the enumeration oracle's pair: no pairs, one pair, ties, weights 0.00, 0.01 and 1.00, the caps.
 - A second test checks that pruning never changes the oracle's answer.
-- The test fails, never skips, when Python is missing. CI runs it after #45.
+- The test fails, never skips, when Python is missing. CI installs Python and OR-Tools for it (`.github/workflows/ci.yml`, with the user's permission in #22). Locally, see the README.
 
 ## Alternatives considered `[AUDIT library-auditor and performance-analyst, #16]`
 
@@ -113,5 +116,6 @@ A cap exceeded, a solver error or a solver timeout sets `status = failed` with a
 ## Open items
 
 - #45 (Database & quality): Python in CI, Vercel Python runtime, region, `maxDuration`, shared secret, preview protection, and the measured bundle size. OR-Tools with its dependencies is estimated at 170–240 MB, close to Vercel's Python function size limit.
-- #22: run `library-auditor` on the Python handler and the OR-Tools version pin before writing the code (Standing rule 7).
+- Library audit of the Python handler and the OR-Tools pin: done for #22 (`ortools==9.15.6755`, Python 3.14, standard library only).
+- Frontend: `src/app/_lib/complexity.ts` can import `DEFAULT_COMPLEXITY_WEIGHTS` from `src/lib/matching/types.ts` and drop its `PLACEHOLDER(#22)`.
 - #23: document the `searches.status` state machine (`pending → running → done / failed`) in `docs/automata/`.

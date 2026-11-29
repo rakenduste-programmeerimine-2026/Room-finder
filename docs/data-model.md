@@ -241,7 +241,7 @@ type ComplexityWeights = Partial<Record<Complexity, number>>; // 0–1, 2 decima
 { "google_form": 1, "university_permission": 0.25 }
 ```
 
-Meaning (**Unconfirmed**): 1 = no penalty, 0 = avoid this class. Default constant: `google_form` 1.00, `contact_owner` 0.70, `institute_permission` 0.60, `university_permission` 0.40, `other` 0.30.
+Meaning (**Unconfirmed**, #22): 1 = no penalty, 0 = rooms of this class are excluded. The defaults are `DEFAULT_COMPLEXITY_WEIGHTS` in `src/lib/matching/types.ts`. Default constant: `google_form` 1.00, `contact_owner` 0.70, `institute_permission` 0.60, `university_permission` 0.40, `other` 0.30.
 
 ### 5.4 Time windows (`searches.time_windows`)
 
@@ -349,7 +349,7 @@ The database only checks that `result` is a JSON object; its content belongs to 
 | `searches.status`, `result`, `error` | The backend with the service role, after the scraper and the solver run. |
 | Bookings and class times | ASIO, read live by the scraper; not stored in the database. Cached across searches per (resource, ISO week) with a short TTL of about 5–15 min (decided in #16: "use caching"; TTL **Unconfirmed**). |
 | Curriculum and course catalogue | ASIO, read live by the scraper (**Unconfirmed**); only the user's choices are stored. |
-| Default complexity weights, semester start | Code constants or environment variables: weights `PLACEHOLDER(#22)`, semester start `PLACEHOLDER(#20)`. |
+| Default complexity weights, semester start | Code constants or environment variables: weights in `src/lib/matching/types.ts` (#22), semester start `PLACEHOLDER(#20)`. |
 
 ## 8. Time rules
 
@@ -364,7 +364,7 @@ The database only checks that `result` is a JSON object; its content belongs to 
 |---|---|---|---|
 | Q1 | What are the four nested interval levels? | period → day → range → slot (each a real interval). Issue #6 proposed search → day → range → candidate slot; the search row has no interval of its own, so a period level replaces it. | Backend |
 | Q2 | CSV columns | One row = one range: `date,start,end` in UTC ISO 8601 (issue #6); optional fourth/fifth columns `slot_start,slot_end`. The backend groups rows into periods and days. | Backend |
-| Q3 | Default complexity weights and meaning | 1 = no penalty, 0 = avoid; values in 5.3; one weight per class per search, no per-room override. | Backend |
+| Q3 | Default complexity weights and meaning | 1 = no penalty, 0 = excluded (#22); values in 5.3; one weight per class per search, no per-room override. | Backend |
 | Q4 | Are `rooms.event_types` needed? | Yes, to link a room to suitable event types and to seed the popularity list; can be dropped if unused. | Backend |
 | Q5 | Source of semester dates for the next-semester warning | Code constant or environment variable `PLACEHOLDER(#20)`, or read from ASIO. Not a table. | Backend |
 | Q6 | Source of the curriculum and course list | Read live from ASIO by the scraper; the database stores only the user's choices. | Backend |
