@@ -1,0 +1,91 @@
+// @vitest-environment node
+import { describe, expect, it, vi } from "vitest";
+import type { AsioRoom } from "@/lib/asio/types";
+import { createMemoryRoomStore } from "./memory-store";
+import { roomStoreContract } from "./store.contract";
+import { isDue, refreshRooms, semesterStartsBetween, syncIfDue } from "./sync";
+
+roomStoreContract(async (rooms) => createMemoryRoomStore(rooms));
+
+const list: AsioRoom[] = [
+  { id: "1", code: "DEMO-1", capacity: 30, restricted: false },
+  { id: "2", code: "DEMO-2", capacity: null, restricted: true },
+];
+
+function deps(now: string, store = createMemoryRoomStore()) {
+  const fetchRoomList = vi.fn(async () => list);
+  return { store, fetchRoomList, deps: { store, fetchRoomList, now: () => now } };
+}
+
+describe("semesterStartsBetween", () => {
+  it.each([
+    ["2026-08-31T20:59:59Z", "2026-08-31T21:00:00Z", ["2026-08-31T21:00:00Z"]], // 1 Sep 00:00 Tallinn (UTC+3)
+    ["2026-08-31T21:00:00Z", "2026-09-30T00:00:00Z", []], // starting exactly at it: already counted
+    ["2027-01-31T21:59:59Z", "2027-01-31T22:00:00Z", ["2027-01-31T22:00:00Z"]], // 1 Feb 00:00 Tallinn (UTC+2)
+    ["2026-07-01T00:00:00Z", "2027-03-01T00:00:00Z", ["2026-08-31T21:00:00Z", "2027-01-31T22:00:00Z"]],
+    ["2026-11-01T00:00:00Z", "2026-12-31T23:59:59Z", []],
+  ])("from %s to %s: %j", (from, to, starts) => {
+    expect(semesterStartsBetween(from, to)).toEqual(starts);
+  });
+});
+
+describe("isDue", () => {
+  it.each([
+    [null, "2026-11-29T10:00:00Z", true], // never synced
+    ["2026-11-01T10:00:00Z", "2026-11-29T10:00:00Z", false], // 28 days
+    ["2026-11-01T10:00:00Z", "2026-12-01T09:59:59Z", false], // 1 s short of 30 days
+    ["2026-11-01T10:00:00Z", "2026-12-01T10:00:00Z", true], // 30 days
+    ["2027-01-20T10:00:00Z", "2027-02-01T10:00:00Z", true], // 1 February passed
+    ["2027-01-20T10:00:00Z", "2027-01-31T21:59:59Z", false], // 1 s before it, Tallinn time
+  ])("last synced %s, now %s: %s", (last, now, due) => {
+    expect(isDue(last, now)).toBe(due);
+  });
+});
+
+describe("syncIfDue", () => {
+  it("syncs a never-synced catalogue once, and not again on the next read", async () => {
+    const { store, fetchRoomList, deps: d } = deps("2026-11-29T10:00:00Z");
+    expect(await syncIfDue(d)).toBe("synced");
+    expect(store.rows().map((r) => [r.code, r.capacity, r.restricted, r.active])).toEqual([
+      ["DEMO-1", 30, false, true],
+      ["DEMO-2", null, true, true],
+    ]);
+    expect(await syncIfDue(d)).toBe("not_due");
+    expect(fetchRoomList).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not ask ASIO again within 24 h after a failed attempt", async () => {
+    const store = createMemoryRoomStore();
+    const failing = { store, fetchRoomList: vi.fn(async (): Promise<AsioRoom[]> => { throw new Error("ASIO down"); }), now: () => "2026-11-29T10:00:00Z" };
+    await expect(syncIfDue(failing)).rejects.toThrow("ASIO down");
+    expect(await syncIfDue({ ...failing, now: () => "2026-11-30T09:59:59Z" })).toBe("tried_recently");
+    expect(failing.fetchRoomList).toHaveBeenCalledTimes(1);
+  });
+
+  it("changes nothing when ASIO's list is suspiciously short", async () => {
+    const store = createMemoryRoomStore(Array.from({ length: 6 }, (_, i) => ({ code: `DEMO-${i}`, asioId: String(i), capacity: 30, restricted: false, active: true })));
+    const short = { store, fetchRoomList: async () => list.slice(0, 2), now: () => "2026-11-29T10:00:00Z" };
+    await expect(syncIfDue(short)).rejects.toMatchObject({ code: "list_too_short" });
+    expect(store.rows().every((r) => r.active)).toBe(true);
+    expect((await store.state()).lastSyncedAt).toBeNull();
+  });
+});
+
+describe("refreshRooms", () => {
+  it("refreshes, then refuses for 24 h and says when the next one is possible", async () => {
+    const store = createMemoryRoomStore();
+    const first = await refreshRooms({ store, fetchRoomList: async () => list, now: () => "2026-11-29T10:00:00Z" });
+    expect(first).toEqual({ refreshed: true, lastSyncedAt: "2026-11-29T10:00:00Z", nextRefreshAt: null });
+    const fetchRoomList = vi.fn(async () => list);
+    const again = await refreshRooms({ store, fetchRoomList, now: () => "2026-11-30T09:59:59Z" });
+    expect(again).toEqual({ refreshed: false, lastSyncedAt: "2026-11-29T10:00:00Z", nextRefreshAt: "2026-11-30T10:00:00Z" });
+    expect(fetchRoomList).not.toHaveBeenCalled();
+    expect((await refreshRooms({ store, fetchRoomList, now: () => "2026-11-30T10:00:00Z" })).refreshed).toBe(true);
+  });
+
+  it("shares the 24 h with the lazy sync: a refresh right after it is refused", async () => {
+    const store = createMemoryRoomStore();
+    await syncIfDue({ store, fetchRoomList: async () => list, now: () => "2026-11-29T10:00:00Z" });
+    expect((await refreshRooms({ store, fetchRoomList: async () => list, now: () => "2026-11-29T12:00:00Z" })).refreshed).toBe(false);
+  });
+});
