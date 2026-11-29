@@ -148,10 +148,12 @@ describe("parseRoomList", () => {
     roomLink("5", "e-õpe Demo instituut", "e-DEMO"),
     roomLink("6", "Sündmus jääb ära/Cancelled", "JÄÄB_ÄRA"),
     roomLink("7", "Sündmus jääb ära/Cancelled", "JÄÄB**ÄRA"),
+    roomLink("8", "Moodle keskkonnas", "Moodle-kk"),
+    roomLink("9", "Moodle keskkonnas", "Moodle-kk."),
     roomLink("1", "Arvutiklass* (35)", "DEMO-406"), // listed twice
   ].join("\n");
 
-  it("reads the code, the seats and the restriction mark, and leaves out e-learning and cancelled rooms", () => {
+  it("reads the code, the seats and the restriction mark, and leaves out online (e-learning, Moodle) and cancelled rooms", () => {
     expect(parseRoomList(html)).toEqual([
       { id: "1", code: "DEMO-406", capacity: 35, restricted: true },
       { id: "2", code: "DEMO-006", capacity: 25, restricted: false },

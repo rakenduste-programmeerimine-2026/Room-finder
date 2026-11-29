@@ -70,13 +70,15 @@ const ROOM = /[?&]ctila=(\d+)"\s+title="([^"]*)"[^>]*>([^<]+)<\/a>/g;
 /**
  * Every physical room in ASIO's table of all rooms. The title is the room
  * type, "*" when usage restrictions apply, and the seats in brackets:
- * "Arvutiklass* (35)". E-learning ("e-õpe …") and cancelled-event
- * ("Sündmus jääb ära/Cancelled") pseudo-rooms are left out (#21 Decisions).
+ * "Arvutiklass* (35)". Online ("e-õpe …", "Moodle keskkonnas") and
+ * cancelled-event ("Sündmus jääb ära/Cancelled") pseudo-rooms are left out
+ * (#21 Decisions). Bookings in online rooms still count on group pages.
  */
 export function parseRoomList(html: string): AsioRoom[] {
   const rooms = new Map<string, AsioRoom>();
   for (const [, id, title, code] of html.matchAll(ROOM)) {
-    if (/^e-õpe\b/.test(title) || CANCELLED_ROOM.test(code)) continue;
+    const online = /^e-õpe\b/.test(title) || /moodle/i.test(`${title} ${code}`);
+    if (online || CANCELLED_ROOM.test(code)) continue;
     const seats = /\((\d+)\)\s*$/.exec(title);
     rooms.set(id, {
       id,

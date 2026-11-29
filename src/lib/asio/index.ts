@@ -29,7 +29,7 @@ async function loadWeek(resource: AsioResource, monday: LocalDate): Promise<Asio
 /** A thrown error is not a return value, so failures are not cached. */
 async function cachedWeek(resource: AsioResource, monday: LocalDate): Promise<AsioBooking[]> {
   "use cache: remote";
-  cacheLife({ stale: 600, revalidate: 600, expire: 600 }); // about 10 min (#21 Unconfirmed)
+  cacheLife({ stale: 7200, revalidate: 7200, expire: 7200 }); // 2 hours (#21 Decisions)
   return loadWeek(resource, monday);
 }
 

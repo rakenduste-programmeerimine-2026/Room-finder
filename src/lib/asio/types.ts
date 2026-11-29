@@ -41,7 +41,7 @@ export interface AsioPort {
    * `fresh` skips the shared cache, for the final check (#23).
    */
   week(resource: AsioResource, monday: LocalDate, options?: { fresh?: boolean }): Promise<AsioBooking[]>;
-  /** Every physical room; e-learning pseudo-rooms ("e-õpe …") are left out. */
+  /** Every physical room; online ("e-õpe …", Moodle) and cancelled-event pseudo-rooms are left out. */
   rooms(): Promise<AsioRoom[]>;
 }
 
