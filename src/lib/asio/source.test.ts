@@ -95,7 +95,7 @@ describe("createSearchSource", () => {
 
 describe("createSearchSource, cases found by the test audit", () => {
   it("keeps its chosen budget and deadline", () => {
-    expect(SEARCH_DEFAULTS).toEqual({ budget: 150, deadlineMs: 240_000, checkDeadlineMs: 270_000 });
+    expect(SEARCH_DEFAULTS).toEqual({ budget: 150, deadlineMs: 240_000, checkDeadlineMs: 250_000 });
   });
 
   it("allows 150 loads by default and starts no search load at 240 s", async () => {
@@ -158,11 +158,24 @@ describe("createSearchSource, the final check's own deadline (#23: \"Use Vercel'
     await expect(source.week(room("2"), MONDAY, { fresh: true })).rejects.toMatchObject({ kind: "deadline" });
   });
 
-  it("starts fresh loads at the default 269.999 s but not at 270 s", async () => {
+  it("starts fresh loads at the default 249.999 s but not at 250 s", async () => {
     const { source, tick } = setup();
-    tick(269_999);
+    tick(249_999);
     await expect(source.week(room("1"), MONDAY, { fresh: true })).resolves.toHaveLength(1);
     tick(1);
     await expect(source.week(room("2"), MONDAY, { fresh: true })).rejects.toMatchObject({ kind: "deadline" });
+  });
+});
+
+describe("createSearchSource, counting from the request's start", () => {
+  it("counts the deadlines from startedAt, not from when the source is made", async () => {
+    let clock = 10_000;
+    const week = vi.fn(async (): Promise<AsioBooking[]> => []);
+    // The request began at 0 ms; the source is made 10 s later.
+    const source = createSearchSource({ week, rooms: async () => [] }, { now: () => clock, startedAt: 0, deadlineMs: 15_000 });
+    clock = 14_999;
+    await expect(source.week(room("1"), MONDAY)).resolves.toEqual([]);
+    clock = 15_000;
+    await expect(source.week(room("2"), MONDAY)).rejects.toMatchObject({ kind: "deadline" });
   });
 });

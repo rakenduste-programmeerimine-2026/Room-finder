@@ -35,9 +35,9 @@ A "loaded" key holds a promise. If the load failed, the key keeps the failure.
 
 | State | Meaning | Source |
 |---|---|---|
-| Open | `used < budget` and less than `deadlineMs` since the source was created | [REQUIREMENT #21] "budget 150 (resource, week) fetches including cache hits and check re-fetches" (Unconfirmed decisions); deadline 240 s for search loads and 270 s for the final check's fresh loads, [REQUIREMENT #23] "Use Vercel's 300 s (Recommended)" |
+| Open | `used < budget` and less than `deadlineMs` since the source was created | [REQUIREMENT #21] "budget 150 (resource, week) fetches including cache hits and check re-fetches" (Unconfirmed decisions); deadline 240 s for search loads and 250 s for the final check's fresh loads, [REQUIREMENT #23] "Use Vercel's 300 s (Recommended)" |
 | BudgetUsed | `used = budget`; no new week load starts | [REQUIREMENT #21] "A search whose ASIO request budget is too small for its range fails with a clear error rather than returning partial data." (Unconfirmed decisions) |
-| PastDeadline | the search deadline (240 s) has passed; no new week or room list load starts, but the final check's fresh loads may until 270 s | [REQUIREMENT #23] "Use Vercel's 300 s (Recommended)" |
+| PastDeadline | the search deadline (240 s) has passed; no new week or room list load starts, but the final check's fresh loads may until 250 s | [REQUIREMENT #23] "Use Vercel's 300 s (Recommended)" |
 | NotLoaded | the search has not asked for this week | [UNDERSTANDING] |
 | LoadedAny | loaded from the shared cache (or ASIO on a miss) | [REQUIREMENT #21] "Vercel remote cache (Recommended)" |
 | LoadedFresh | loaded from ASIO, skipping the cache, for the final check | [REQUIREMENT #23] "Re-fetch, bypassing the cache, only the winner's keys that came from the cache." |
@@ -56,8 +56,8 @@ Initial states: Open; every key NotLoaded. No final state: the source is dropped
 | LoadedAny | `week(r, m)` | none | LoadedAny, same promise | [UNDERSTANDING] once per search |
 | NotLoaded | `week(…)` | BudgetUsed | NotLoaded, rejects `AsioError("budget")` | [REQUIREMENT #21] as for BudgetUsed |
 | NotLoaded or LoadedAny | `week(…)` that needs a new load, not fresh | PastDeadline | unchanged, rejects `AsioError("deadline")` | [REQUIREMENT #23] as for PastDeadline |
-| NotLoaded or LoadedAny | `week(…, {fresh})` | PastDeadline, before 270 s | LoadedFresh, `used + 1` | [REQUIREMENT #23] the final check may pass the search deadline |
-| NotLoaded or LoadedAny | `week(…, {fresh})` | 270 s or later | unchanged, rejects `AsioError("deadline")` | same |
+| NotLoaded or LoadedAny | `week(…, {fresh})` | PastDeadline, before 250 s | LoadedFresh, `used + 1` | [REQUIREMENT #23] the final check may pass the search deadline |
+| NotLoaded or LoadedAny | `week(…, {fresh})` | 250 s or later | unchanged, rejects `AsioError("deadline")` | same |
 | any | `week(r, m)` with `m` not a Monday | none | unchanged, rejects `RangeError` | [UNDERSTANDING] ASIO weeks start on Monday |
 | — | `rooms()` first call | before the deadline | room list loaded once, not counted | [UNDERSTANDING] not a (resource, week) load |
 | — | `rooms()` first call | PastDeadline | rejects `AsioError("deadline")` | [UNDERSTANDING] |
