@@ -8,11 +8,11 @@ The database stores three things:
 
 | Table | What it holds | Who writes |
 |---|---|---|
-| `rooms` | The room catalogue: code, capacity, teaching flag, name aliases, acquisition complexity class, suitable event types. | Seed data and server code with the service role. Clients only read. |
+| `rooms` | The room catalogue: code, capacity, teaching flag, name aliases, acquisition complexity class, suitable event types. | Seed data, and ASIO's room list synced by server code (#54, columns in #53). Clients only read. |
 | `saved_groups` | A user's saved, named and ranked groups: room groups (1.1) and curriculum and course groups (1.3). | The owner (`auth.uid()`). |
 | `searches` | One search: a snapshot of every input (rooms, complexity weights, event type, nested time windows, curricula, CSV file name) and its status and result. | The owner creates it; the server code writes the status and the result. |
 
-Lists, rankings and the nested time intervals are `jsonb` inside these rows. Data that changes often in ASIO (room bookings, class times) and the curriculum and course catalogue are not stored in the database; the scraper reads them live and caches them for a short time outside the database (#16).
+Lists, rankings and the nested time intervals are `jsonb` inside these rows. Data that changes often in ASIO (room bookings, class times) and the curriculum and course catalogue are not stored in the database; the scraper reads them live and caches the parsed pages for 2 hours in Vercel's Runtime Cache, outside the database (#16, #21).
 
 ## 2. Requirements coverage
 
@@ -22,7 +22,7 @@ Source: the team task description (backend role), quoted in issue #6 and in the 
 |---|---|---|
 | 0 | No user accounts, same principle as the previous project | Supabase anonymous sign-in; every user-owned row has `owner_id = auth.uid()` with row level security (section 6). |
 | 0 | Frontend uses Toastify for warnings | Not in the database: frontend only. |
-| 0 | Loading screen while waiting for the backend | Not in the database as a feature, but `searches.status` (`pending`, `running`, `done`, `failed`) lets the frontend show it and poll if the search runs asynchronously. |
+| 0 | Loading screen while waiting for the backend | Not in the database as a feature, but `searches.status` (`pending`, `running`, `done`, `failed`) lets the frontend show it and poll: the search runs asynchronously (#23: the run route answers 202 and runs the search afterwards). |
 | 0 | UTC only | Every time column is `timestamptz`; every time inside `jsonb` is an ISO 8601 UTC string ending in `Z`, checked by the database (section 8). |
 | 1 | User forms room groups, ranks rooms, names and saves them | `saved_groups` with `kind = 'room'`, `name`, `items` (array order = rank). |
 | 1.1 | Room capacity | `rooms.capacity`. Used against `searches.attendees` (**Unconfirmed** addition). |
@@ -204,7 +204,7 @@ type RoomItems = RoomItem[]; // index 0 = most preferred
 ```ts
 type CourseRef = { code: string; name: string };
 type CurriculumItem = {
-  asio_id?: string;        // ASIO identifier, if the scraper needs it (Unconfirmed)
+  asio_id?: string;        // the ASIO study-year group, e.g. "IFIFB-1"; required in practice: the UI always sets it (#32) and a search fails without it (#23)
   university: string;      // "TLÜ"
   building: string;        // "Peahoone"
   institute: string;       // "DTI"
@@ -327,7 +327,7 @@ The database only checks that `result` is a JSON object; its content belongs to 
 
 ## 6. Row level security
 
-- **Anonymous sign-in.** Users never create accounts. `ensureAnonymousSession` gives every browser its own `auth.uid()` and the `authenticated` role. The `anon` role (no session) gets no table access and cannot run `event_type_popularity()`.
+- **Anonymous sign-in.** Users never create accounts. `ensureAnonymousSession` gives every browser its own `auth.uid()` and the `authenticated` role. The `anon` role (no session) gets no table access and cannot run `event_type_popularity()`. The browser gets its session, kept in a cookie, when the room catalogue is first read as the form loads (#40 Decisions: "Cookie session on page load"); a returning browser keeps its user.
 - **Privileges first, policies second.** As in the previous project, Supabase's default `grant all` to `anon` and `authenticated` is revoked and only the needed privileges are granted, so a wrong policy cannot expose more.
 - **Service role** bypasses RLS and is used only in server code (`src/lib/supabase/` server client with a secret key from the environment, never in the repository or the client).
 
@@ -343,11 +343,11 @@ The database only checks that `result` is a JSON object; its content belongs to 
 
 | Data | Source |
 |---|---|
-| `rooms` | Development: `supabase/seed.sql` (sample rooms marked as sample data, fictional codes allowed). Production: open question; working assumption a versioned data migration or a server-side upsert with the service role. |
+| `rooms` | Development: `supabase/seed.sql` (sample rooms marked as sample data, fictional codes allowed). Production: ASIO's room list, synced lazily when it is 30 days old or a semester start has passed, plus a user's refresh at most once per 24 h (#54 Decisions; columns in #53). ~~Open question; working assumption a versioned data migration or a server-side upsert with the service role~~. |
 | `saved_groups` | The user, through the frontend (directly with RLS or through backend Server Actions, backend decision). |
 | `searches` inputs | The user (1.1–1.3) and the backend (1.4: parsed CSV into `time_windows`, `csv_filename`). |
-| `searches.status`, `result`, `error` | The backend with the service role, after the scraper and the solver run. |
-| Bookings and class times | ASIO, read live by the scraper; not stored in the database. Cached across searches per (resource, ISO week) with a short TTL of about 5–15 min (decided in #16: "use caching"; TTL **Unconfirmed**). |
+| `searches.status`, `result`, `error` | The backend with the server-only client (#57), after the scraper and the solver run: the run route claims a pending search atomically, and `error` holds a short Estonian message (#23). A search still pending or running 300 s after its last change is shown as failed. |
+| Bookings and class times | ASIO, read live by the scraper; not stored in the database. Cached across searches per (resource, Tallinn week) for 2 hours in Vercel's Runtime Cache (decided in #16: "use caching"; #21: "Vercel remote cache", 2 hours). |
 | Curriculum and course catalogue | ASIO, read live by the scraper (**Unconfirmed**); only the user's choices are stored. |
 | Default complexity weights, semester start | Code constants or environment variables: weights in `src/lib/matching/types.ts` (#22), semester start `PLACEHOLDER(#20)`. |
 
@@ -366,13 +366,13 @@ The database only checks that `result` is a JSON object; its content belongs to 
 | Q2 | CSV columns | One row = one range: `date,start,end` in UTC ISO 8601 (issue #6); optional fourth/fifth columns `slot_start,slot_end`. The backend groups rows into periods and days. | Backend |
 | Q3 | Default complexity weights and meaning | 1 = no penalty, 0 = excluded (#22); values in 5.3; one weight per class per search, no per-room override. | Backend |
 | Q4 | Are `rooms.event_types` needed? | Yes, to link a room to suitable event types and to seed the popularity list; can be dropped if unused. | Backend |
-| Q5 | Source of semester dates for the next-semester warning | Code constant or environment variable `PLACEHOLDER(#20)`, or read from ASIO. Not a table. | Backend |
-| Q6 | Source of the curriculum and course list | Read live from ASIO by the scraper; the database stores only the user's choices. | Backend |
+| Q5 | Source of semester dates for the next-semester warning | Code constant or environment variable `PLACEHOLDER(#20)`, or read from ASIO. Not a table. Today there are three placeholder copies (#23, the UI stub, #54); #20 gives one source. | Backend |
+| Q6 | Source of the curriculum and course list | Read live from ASIO by the scraper (#48); the database stores only the user's choices. A curriculum item is one ASIO study-year group (#32). | Backend |
 | Q7 | History of results | Searches stay until the owner deletes them; no automatic clean-up. | Team |
 | Q8 | Event length and attendee count | New columns `duration_minutes` (required) and `attendees` (optional); not in the task text but needed by the solver and the capacity data. | Backend |
-| Q9 | Production room catalogue | Seed for development; production by a data migration or a service-role upsert. | Backend |
-| Q10 | Does the search run asynchronously? | Yes (status enum); a synchronous run simply writes `done` at once. | Backend |
-| Q11 | Does the backend save the search result in the database (`searches.status`, `result`, `error` with the service role) or only send it to the frontend? | It saves it with the service role: safe, because the client cannot fake a result (clients have no update privilege on these columns). The service role key is used only in server code and never reaches the client or the repository. | Backend |
+| Q9 | Production room catalogue | **Answered (#54):** "beginning of semester, once a month with the option to request a refresh in the frontend once a day", "Lazy, no scheduler", "Keep, mark inactive". | Backend |
+| Q10 | Does the search run asynchronously? | **Answered (#23):** yes. `POST /api/searches/[id]/run` claims the search and answers 202; the search runs after the response within `maxDuration = 300` ("Use Vercel's 300 s"). | Backend |
+| Q11 | Does the backend save the search result in the database (`searches.status`, `result`, `error` with the service role) or only send it to the frontend? | It saves it with the service role: safe, because the client cannot fake a result (clients have no update privilege on these columns). The service role key is used only in server code and never reaches the client or the repository. **Answered (#23, #57):** the server-only client from `src/lib/supabase/admin.ts` (#57); errors are Estonian text ("Estonian text"). | Backend |
 | Q12 | Which event types may a user see? | Seeded types, types used by at least 2 different users, and the user's own types; `use_count` counts all users. A single user's free text never reaches others. | Team |
 
 ### Differences from the earlier working assumptions in issue #6
