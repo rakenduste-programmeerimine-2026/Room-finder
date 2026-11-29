@@ -66,6 +66,7 @@ describe("OR-Tools CP-SAT solver (api/solve.py)", () => {
       // The hardest realistic TLÜ semesters (synthetic, testing/tlu-model.ts).
       buildProblem(hardestSemester()).problem,
       buildProblem(hardestSemester({ windows: "teaching-weekdays", attendees: null })).problem,
+      buildProblem(hardestSemester({ windows: "everything", attendees: 40, autumnBreak: true })).problem,
     ];
     const answers = solveInPython(problems);
     answers.forEach((answer, i) => expect(answer, `problem ${i}`).toEqual({ pair: bestByEnumeration(problems[i]) }));

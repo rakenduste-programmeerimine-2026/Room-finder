@@ -55,6 +55,7 @@ describe("hardestSemester", () => {
     { windows: "everything", attendees: null },
     { windows: "teaching-weekdays", attendees: null },
     { windows: "teaching-weekdays", attendees: null, grid: "irregular" },
+    { windows: "everything", attendees: 40, autumnBreak: true },
   ] as const)("keeps at most one room per complexity class at each start (%o)", (scenario) => {
     const { problem, starts: s } = buildProblem(hardestSemester(scenario));
     expect(problem.pairRoom.length).toBeGreaterThan(0);
@@ -108,6 +109,34 @@ describe("hardestSemester", () => {
       return whole.some((d) => whole.includes(d + 1));
     });
     expect(runs).toBe(true);
+  });
+
+  it("can give every group the real autumn break after the October change", () => {
+    const withBreak = hardestSemester({ windows: "everything", attendees: 40, autumnBreak: true });
+    const [from, to] = [toMs("2026-10-25T21:00:00Z"), toMs("2026-11-01T22:00:00Z")];
+    const inBreak = withBreak.curricula.flatMap((c) => c.classes).filter((c) => toMs(c.start) >= from && toMs(c.start) < to);
+    expect(inBreak).toEqual([]);
+  });
+
+  it("spreads exam weeks over several days with up to three parallel copies", () => {
+    const examStart = toMs("2027-01-04T00:00:00Z");
+    const examEnd = toMs("2027-02-01T00:00:00Z");
+    const spread = input.curricula.some((c) => {
+      const exams = c.classes.filter((l) => toMs(l.start) >= examStart && toMs(l.start) < examEnd);
+      const days = new Set(exams.map((l) => l.start.slice(0, 10)));
+      const copies = Math.max(0, ...exams.map((l) => exams.filter((x) => x.start === l.start && x.end === l.end).length));
+      return days.size >= 4 && copies >= 3;
+    });
+    expect(spread).toBe(true);
+  });
+
+  it("has block-session groups that meet in under a third of the weeks, at irregular gaps", () => {
+    const sparse = input.curricula.some((c) => {
+      const weeks = [...new Set(c.classes.map((l) => Math.floor((toMs(l.start) - toMs(`${SEMESTER_START}T00:00:00Z`)) / (7 * 86_400_000))))].sort((a, b) => a - b);
+      const gaps = new Set(weeks.slice(1).map((w, i) => w - weeks[i]));
+      return weeks.length > 2 && weeks.length < SEMESTER_WEEKS / 3 && gaps.size > 1;
+    });
+    expect(sparse).toBe(true);
   });
 
   it("puts the 100k pair cap at the bound: 5 classes × 20k starts", () => {
