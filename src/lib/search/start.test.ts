@@ -71,4 +71,12 @@ describe("startRun", () => {
     expect(answer).toEqual({ status: 202, body: { id: ID } });
     expect(store.get(ID)).toEqual({ status: "failed", error: "Neid ruume ruumide nimekirjas ei ole: DEMO-101. Eemalda need ruumide grupist." });
   });
+
+  it("still answers 202 when the failure of bad input cannot be saved", async () => {
+    const { store, deps: d } = deps({ loadPending: async () => ({ row, rooms: [] }) });
+    store.fail = async () => {
+      throw new Error("database down");
+    };
+    await expect(startRun(ID, d)).resolves.toEqual({ status: 202, body: { id: ID } });
+  });
 });

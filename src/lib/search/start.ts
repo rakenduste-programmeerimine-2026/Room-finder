@@ -43,7 +43,8 @@ export async function startRun(id: string, deps: StartDeps): Promise<StartAnswer
     return { status: 202, body: { id }, run: { loaded: toRequest(pending.row, pending.rooms), store } };
   } catch (error) {
     // Bad input fails the search at once; the caller reads the message from its status.
-    await store.fail(id, errorMessage(error));
+    // If even that write fails, the stuck rule ends the search after 300 s.
+    await store.fail(id, errorMessage(error)).catch((writeError: unknown) => console.error(`Search ${id}: could not save the failure`, writeError));
     return { status: 202, body: { id } };
   }
 }

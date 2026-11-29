@@ -31,7 +31,7 @@ stateDiagram-v2
 | running | claimed by the run route; the search runs after the response | [REQUIREMENT #23] "Use Vercel's 300 s (Recommended)" |
 | done | `result` holds the answer (data model 5.5) | [REQUIREMENT #23] acceptance criteria |
 | failed | `error` holds a short Estonian message | [REQUIREMENT #23] "Estonian text (Recommended)" |
-| Stuck (read only) | pending or running 300 s after `updated_at` | [REQUIREMENT #23] "Tighten + stuck rule (Recommended)"; counting from `updated_at` is [UNDERSTANDING] (#23 Unconfirmed decisions) |
+| Stuck (read only) | pending or running 300 s after `updated_at` | [REQUIREMENT #23] "Tighten + stuck rule (Recommended)"; counting from `updated_at`, and covering `pending` too, is [UNDERSTANDING] (#23 Unconfirmed decisions) |
 
 ## Transitions
 
@@ -49,3 +49,4 @@ stateDiagram-v2
 
 - An owner's rename (`update (name)`) changes `updated_at` and so restarts the stuck clock (#57 asks for `started_at`).
 - If the run route answers 503 (no server key), the search stays pending; `start` rejects, so the UI never polls it, and the stuck rule ends it after 300 s.
+- If a write of `done` or `failed` itself fails, the search stays running; the stuck rule shows it as failed after 300 s.

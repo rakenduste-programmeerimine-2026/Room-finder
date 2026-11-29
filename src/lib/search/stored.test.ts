@@ -110,7 +110,7 @@ describe("toStoredResult", () => {
   });
 
   it.each([
-    ["ends before the next semester", "2026-12-01T12:00:00Z", "2026-12-01T12:00:00Z", []],
+    ["ends before the next semester", "2026-12-01T11:59:59Z", "2026-12-01T12:00:00Z", []],
     ["ends exactly at its start", "2026-12-01T12:00:00Z", "2026-12-01T12:00:00Z", []],
     ["reaches one second into it", "2026-12-01T12:00:01Z", "2026-12-01T12:00:00Z", ["next_semester"]],
   ])("warns when a range %s", (_name, rangeEnd, nextStart, warnings) => {
