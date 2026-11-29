@@ -51,12 +51,12 @@ Initial states: Free; First. Final states: Done, Failed (the slot is freed eithe
 | First | response 4xx | not 429 | Failed | [UNDERSTANDING] a client error will not change on retry |
 | First | 429 or 5xx | Retry-After missing | Waiting 1 s | [UNDERSTANDING] constant open to change |
 | First | 429 or 5xx | Retry-After ≤ 5 s | Waiting that long | [REQUIREMENT #21] "Retry-After" |
-| First | 429 or 5xx | Retry-After > 5 s | Failed | [UNDERSTANDING] waiting longer would break the 72 s search deadline |
+| First | 429 or 5xx | Retry-After > 5 s | Failed | [UNDERSTANDING] waiting longer would eat into the search's 240 s deadline |
 | First | network error or timeout | none | Waiting 1 s | [REQUIREMENT #21] "one retry" |
 | Second | any answer | 2xx | Done | same |
 | Second | any answer | not 2xx | Failed | same |
 
 ## Unknowns
 
-- A request that waits for a slot has no timeout of its own; the search's 72 s deadline only stops new loads from starting.
+- A request that waits for a slot has no timeout of its own; the search's deadlines (240 s for search loads, 250 s for the final check) only stop new loads from starting.
 - The slots are per server instance, so concurrent instances multiply ASIO's load (#21 performance analysis, accepted at this scale).
