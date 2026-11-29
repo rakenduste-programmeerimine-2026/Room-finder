@@ -1,0 +1,132 @@
+/**
+ * Contract test of the OR-Tools CP-SAT solver (`api/solve.py`): it must choose
+ * the same pair as the enumeration oracle. It runs Python and fails, never
+ * skips, when Python or OR-Tools is missing (#22). Python is found in
+ * SOLVER_PYTHON, then the project's `.venv`, then `python3` on the PATH.
+ */
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { describe, expect, it } from "vitest";
+import { buildProblem, type SolverProblem } from "./problem";
+import { bestByEnumeration, httpSolver } from "./solver";
+import { random, randomInput } from "./testing/random-input";
+
+function python(): string {
+  if (process.env.SOLVER_PYTHON) return process.env.SOLVER_PYTHON;
+  const venv = join(process.cwd(), ".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
+  return existsSync(venv) ? venv : "python3";
+}
+
+/** Solves every problem in one Python process; OR-Tools takes about a second to import. */
+function solveInPython(problems: unknown[]): { pair?: number | null; error?: string }[] {
+  const output = execFileSync(python(), [join(process.cwd(), "api", "solve.py")], {
+    input: JSON.stringify(problems),
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  return JSON.parse(output);
+}
+
+/** Many ties: few distinct clash and fit values. */
+function tiedProblem(seed: number, rooms: number, starts: number): SolverProblem {
+  const r = random(seed);
+  const pairRoom: number[] = [];
+  const pairStart: number[] = [];
+  for (let s = 0; s < starts; s += 1) {
+    for (let room = 0; room < rooms; room += 1) {
+      if (r.next() < 0.6) {
+        pairRoom.push(room);
+        pairStart.push(s);
+      }
+    }
+  }
+  return {
+    roomFit: Array.from({ length: rooms }, () => r.pick([0, 100, 200])),
+    roomRank: Array.from({ length: rooms }, (_, i) => i),
+    startClash: Array.from({ length: starts }, () => r.int(0, 2)),
+    pairRoom,
+    pairStart,
+  };
+}
+
+const empty: SolverProblem = { roomFit: [], roomRank: [], startClash: [], pairRoom: [], pairStart: [] };
+
+describe("OR-Tools CP-SAT solver (api/solve.py)", () => {
+  it("chooses the oracle's pair", () => {
+    const problems: SolverProblem[] = [
+      empty,
+      { roomFit: [5], roomRank: [0], startClash: [0], pairRoom: [0], pairStart: [0] },
+      { roomFit: [20_000, 1], roomRank: [0, 199], startClash: [20_100, 0], pairRoom: [0, 1], pairStart: [0, 1] },
+      ...Array.from({ length: 30 }, (_, i) => tiedProblem(i + 1, 1 + (i % 7), 1 + ((i * 7) % 40))),
+      ...Array.from({ length: 100 }, (_, i) => buildProblem(randomInput(i + 1)).problem),
+      tiedProblem(999, 200, 100),
+    ];
+    const answers = solveInPython(problems);
+    answers.forEach((answer, i) => expect(answer, `problem ${i}`).toEqual({ pair: bestByEnumeration(problems[i]) }));
+  }, 120_000);
+
+  it("rejects malformed problems with a message", () => {
+    const answers = solveInPython([
+      { ...empty, roomFit: [1.5] },
+      { ...empty, roomFit: [1], roomRank: [] },
+      { ...empty, pairRoom: [true], pairStart: [0] },
+      { roomFit: [1], roomRank: [0], startClash: [0], pairRoom: [1], pairStart: [0] },
+      { ...empty, pairRoom: Array(100_001).fill(0), pairStart: Array(100_001).fill(0) },
+      null,
+    ]);
+    expect(answers.map((a) => a.error)).toEqual([
+      "roomFit must be a list of integers",
+      "roomRank must have 1 items",
+      "pairRoom must be a list of integers",
+      "a pair refers to a missing room or start",
+      "at most 100000 pairs",
+      "roomFit must be a list of integers",
+    ]);
+  }, 120_000);
+});
+
+/** Serves the Vercel handler on a free local port, with SOLVER_SECRET set or unset. */
+async function withHandler(secret: string | undefined, check: (url: string) => Promise<void>) {
+  const serve =
+    "import sys; sys.path.insert(0, 'api'); from http.server import HTTPServer; import solve;" +
+    "s = HTTPServer(('127.0.0.1', 0), solve.handler); print(s.server_port, flush=True); s.serve_forever()";
+  const env = { ...process.env };
+  if (secret === undefined) delete env.SOLVER_SECRET;
+  else env.SOLVER_SECRET = secret;
+  const child = spawn(python(), ["-c", serve], { cwd: process.cwd(), env });
+  try {
+    const port = await new Promise<string>((resolve, reject) => {
+      createInterface({ input: child.stdout }).once("line", resolve);
+      child.once("exit", (code) => reject(new Error(`the handler exited with ${code}`)));
+    });
+    await check(`http://127.0.0.1:${port}`);
+  } finally {
+    child.kill();
+  }
+}
+
+describe("the HTTP handler of api/solve.py", () => {
+  const problem: SolverProblem = { roomFit: [200, 100], roomRank: [0, 1], startClash: [3, 0], pairRoom: [0, 1, 0], pairStart: [0, 1, 1] };
+
+  it("answers with the right secret and refuses a wrong or missing one", async () => {
+    await withHandler("s3cret", async (url) => {
+      expect(await httpSolver({ url, secret: "s3cret" }).solve(problem)).toBe(2);
+      await expect(httpSolver({ url, secret: "wrong" }).solve(problem)).rejects.toThrow(/HTTP 401/);
+      await expect(httpSolver({ url, secret: "" }).solve(problem)).rejects.toThrow(/HTTP 401/);
+    });
+  }, 60_000);
+
+  it("refuses every call while SOLVER_SECRET is unset", async () => {
+    await withHandler(undefined, async (url) => {
+      await expect(httpSolver({ url, secret: "" }).solve(problem)).rejects.toThrow(/HTTP 401/);
+    });
+  }, 60_000);
+
+  it("rejects a malformed problem with 400", async () => {
+    await withHandler("s3cret", async (url) => {
+      await expect(httpSolver({ url, secret: "s3cret" }).solve({ ...problem, roomFit: [] })).rejects.toThrow(/HTTP 400.*roomRank/);
+    });
+  }, 60_000);
+});
