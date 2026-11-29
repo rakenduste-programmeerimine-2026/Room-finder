@@ -98,7 +98,7 @@ A cap exceeded, a solver error or a solver timeout sets `status = failed` with a
 
 ## Testing
 
-- TypeScript only (`CLAUDE.md` Stack). A contract test sends random and boundary instances to the Python solver and checks that its pair equals the enumeration oracle's pair: no pairs, one pair, ties, weights 0.00, 0.01 and 1.00, the caps.
+- TypeScript only (`CLAUDE.md` Stack). A contract test sends random and boundary instances to the Python solver and checks that its pair equals the enumeration oracle's pair: no pairs, one pair, ties, large coefficients, 200 rooms × 100 starts, malformed input and the 100k pair cap. The weight boundaries (0, 0.004, 0.005, 0.01) and the other caps are tested in TypeScript (`match.test.ts`, `candidates.test.ts`).
 - A second test checks that pruning never changes the oracle's answer.
 - The test fails, never skips, when Python is missing. CI installs Python and OR-Tools for it (`.github/workflows/ci.yml`, with the user's permission in #22). Locally, see the README.
 
@@ -115,7 +115,7 @@ A cap exceeded, a solver error or a solver timeout sets `status = failed` with a
 
 ## Open items
 
-- #45 (Database & quality): Python in CI, Vercel Python runtime, region, `maxDuration`, shared secret, preview protection, and the measured bundle size. OR-Tools with its dependencies is estimated at 170–240 MB, close to Vercel's Python function size limit.
+- #45 (Database & quality): Python in CI is done in #22; still open are the Vercel Python runtime, region, `maxDuration`, shared secret, preview protection, and the measured bundle size. OR-Tools with its dependencies is estimated at 170–240 MB, close to Vercel's Python function size limit.
 - Library audit of the Python handler and the OR-Tools pin: done for #22 (`ortools==9.15.6755`, Python 3.14, standard library only).
 - Frontend: `src/app/_lib/complexity.ts` can import `DEFAULT_COMPLEXITY_WEIGHTS` from `src/lib/matching/types.ts` and drop its `PLACEHOLDER(#22)`.
 - #23: document the `searches.status` state machine (`pending → running → done / failed`) in `docs/automata/`.
