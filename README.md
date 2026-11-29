@@ -54,17 +54,18 @@ ainult tema enda gruppe ja otsinguid. Andmemudel: [`docs/data-model.md`](docs/da
 
 Pilveprojektis on praegu **näidisruumid koodidega `DEMO-…`**
 ([`supabase/seed.sql`](supabase/seed.sql)). Päris ruumide kataloogi toob ASIO
-ruuminimekirja sünkroonimine (#54, veerud #53); näidisruume see ei puuduta.
+ruuminimekirja sünkroonimine (otsustatud #54-s, veel ehitamata; veerud #53);
+näidisruume see ei puuduta.
 
-Kui `.env.local` on olemas, loeb rakendus ruume, ürituse tüüpe ja ruumigruppe
-päris Supabase'ist; ilma selleta jääb kõik näidisandmetele (stub'idele). Brauser
+Pärast #40 liitmist: kui `.env.local` on olemas, loeb rakendus ruume, ürituse
+tüüpe ja ruumigruppe päris Supabase'ist; ilma selleta jääb kõik näidisandmetele (stub'idele). Brauser
 saab anonüümse sessiooni (küpsisena), kui vorm ruumide nimekirja esimest korda
 loeb (#40).
 
 **Serveri saladused** (otsingu jaoks, #23, #57) loetakse ainult serveri
 keskkonnast, mitte `.env.local`-ist: `SUPABASE_SECRET_KEY` (kohalikult
 `npx supabase status` → `SECRET_KEY`), `SOLVER_URL` ja `SOLVER_SECRET`. Vercelis
-seab need andmebaasi roll. Kohalikult anna need käsureal, nt
+seab need andmebaasi roll (#57, kinnitamata). Kohalikult anna need käsureal, nt
 `SUPABASE_SECRET_KEY=… SOLVER_URL=… SOLVER_SECRET=… npx next dev`.
 
 #### Uus migratsioon
@@ -108,7 +109,7 @@ py -3.14 -m venv .venv          # macOS/Linux: python3.14 -m venv .venv
 Test leiab Pythoni järjekorras: keskkonnamuutuja `SOLVER_PYTHON`, siis `.venv`, siis
 `python3`. CI paigaldab Pythoni ise.
 
-Kohalikuks otsinguks `next dev` Pythoni funktsiooni ei käivita. Lahendaja käib
+Kohalikuks otsinguks (#23) `next dev` Pythoni funktsiooni ei käivita. Lahendaja käib
 eraldi HTTP-serverina (`SOLVER_URL=http://127.0.0.1:8765`):
 
 ```bash
