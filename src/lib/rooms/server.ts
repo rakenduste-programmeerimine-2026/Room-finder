@@ -1,0 +1,68 @@
+/**
+ * The room sync's server-side wiring (#54). Server code only.
+ */
+import { createPageFetcher, roomListUrl } from "@/lib/asio/http";
+import { parseRoomList } from "@/lib/asio/parse";
+import type { AsioRoom } from "@/lib/asio/types";
+import { RoomSyncError } from "./plan";
+import { refreshRooms, syncIfDue, type RefreshAnswer, type RoomCatalogueStore, type SyncDeps } from "./sync";
+
+/** ASIO's room list, read fresh: never from the shared cache, so a refresh is never hours old. */
+export async function fetchRoomListFresh(): Promise<AsioRoom[]> {
+  const fetchPage = createPageFetcher();
+  return parseRoomList(await fetchPage(roomListUrl()));
+}
+
+export class NotConfiguredError extends Error {}
+
+/**
+ * PLACEHOLDER(#53): the Supabase store needs #53's columns (ASIO id, restricted,
+ * active, nullable capacity, the sync state) and #57's server client.
+ */
+export function roomStore(): RoomCatalogueStore {
+  throw new NotConfiguredError("The room catalogue's sync columns do not exist yet (#53, #57)");
+}
+
+const now = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+
+export type RefreshResult = ({ ok: true } & RefreshAnswer) | { ok: false; error: string };
+
+/** The refresh's logic, apart from Next.js: the user's message in Estonian, details only in the log. */
+export async function handleRefresh(deps: {
+  userId: () => Promise<string | null>;
+  store: () => RoomCatalogueStore;
+  fetchRoomList?: () => Promise<AsioRoom[]>;
+  now?: () => string;
+}): Promise<RefreshResult> {
+  if ((await deps.userId()) === null) return { ok: false, error: "Seanss puudub. Laadi leht uuesti." };
+  let store: RoomCatalogueStore;
+  try {
+    store = deps.store();
+  } catch {
+    return { ok: false, error: "Ruumide nimekirja uuendamine ei ole veel seadistatud." };
+  }
+  try {
+    const sync: SyncDeps = { store, fetchRoomList: deps.fetchRoomList ?? fetchRoomListFresh, now: deps.now ?? now };
+    return { ok: true, ...(await refreshRooms(sync)) };
+  } catch (error) {
+    console.error("Room list refresh failed", error);
+    if (error instanceof RoomSyncError) {
+      return { ok: false, error: "ASIO ruumide nimekiri tundub poolik, seega jäeti see kasutamata. Proovi homme uuesti." };
+    }
+    return { ok: false, error: "Ruumide nimekirja uuendamine ebaõnnestus. Proovi homme uuesti." };
+  }
+}
+
+/**
+ * For the room-list read (#40): syncs in the background when due. `schedule` is
+ * Next.js `after()`, so the read never waits for ASIO. Never throws.
+ */
+export function syncRoomsIfDueAfter(schedule: (task: () => Promise<void>) => void, store?: () => RoomCatalogueStore): void {
+  schedule(async () => {
+    try {
+      await syncIfDue({ store: (store ?? roomStore)(), fetchRoomList: fetchRoomListFresh, now });
+    } catch (error) {
+      if (!(error instanceof NotConfiguredError)) console.error("Lazy room sync failed", error);
+    }
+  });
+}
