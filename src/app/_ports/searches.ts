@@ -1,0 +1,125 @@
+/**
+ * The real `Searches` adapter (#23): saves the search with the user's
+ * session, asks the server to run it, and reads its status. Written by the
+ * backend role with the user's permission (#23 Decisions: "Backend writes it").
+ */
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { ensureAnonymousSession } from "@/lib/supabase/anonymous-session";
+import type { Database, Json } from "@/lib/supabase/database.types";
+import type { Course, Curriculum, SearchInput, SearchResult, Searches, SearchStatus } from "./ports";
+
+type Client = SupabaseClient<Database>;
+
+/** A search still pending or running this long after its last change has stopped (#23: "Tighten + stuck rule"). */
+export const STUCK_AFTER_MS = 300_000;
+export const STUCK_MESSAGE = "Otsing ei lõppenud ettenähtud aja jooksul. Proovi uuesti.";
+
+type StoredCurriculum = {
+  asio_id?: string;
+  university: string;
+  building: string;
+  institute: string;
+  degree_level: string;
+  programme: string;
+  specialisation?: string;
+  courses?: Course[];
+};
+
+const toStoredCurriculum = (c: Curriculum): StoredCurriculum => ({
+  asio_id: c.asioId,
+  university: c.university,
+  building: c.building,
+  institute: c.institute,
+  degree_level: c.degreeLevel,
+  programme: c.programme,
+  ...(c.specialisation ? { specialisation: c.specialisation } : {}),
+  ...(c.courses?.length ? { courses: c.courses } : {}),
+});
+
+const fromStoredCurriculum = (c: StoredCurriculum): Curriculum => ({
+  asioId: c.asio_id ?? "",
+  university: c.university,
+  building: c.building,
+  institute: c.institute,
+  degreeLevel: c.degree_level,
+  programme: c.programme,
+  ...(c.specialisation ? { specialisation: c.specialisation } : {}),
+  ...(c.courses?.length ? { courses: c.courses } : {}),
+});
+
+type StoredResult = {
+  best: { room_code: string; start: string; end: string; score: number } | null;
+  unsuitable_groups: { curriculum: StoredCurriculum; course?: Course; conflicts: { start: string; end: string }[] }[];
+  warnings?: "next_semester"[];
+};
+
+/** `searches.result` (data model 5.5) in the UI's terms. */
+export function fromStoredResult(stored: StoredResult): SearchResult {
+  return {
+    best: stored.best && {
+      roomCode: stored.best.room_code,
+      start: stored.best.start,
+      end: stored.best.end,
+      score: stored.best.score,
+    },
+    unsuitableGroups: stored.unsuitable_groups.map((g) => ({
+      curriculum: fromStoredCurriculum(g.curriculum),
+      ...(g.course ? { course: g.course } : {}),
+      conflicts: g.conflicts,
+    })),
+    warnings: stored.warnings ?? [],
+  };
+}
+
+export function createSearchesAdapter(
+  client: Client,
+  options: { fetch?: typeof fetch; now?: () => number } = {},
+): Searches {
+  const send = options.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
+  const now = options.now ?? Date.now;
+
+  return {
+    async start(input: SearchInput) {
+      await ensureAnonymousSession(client);
+      const { data, error } = await client
+        .from("searches")
+        .insert({
+          name: input.name,
+          event_type: input.eventType,
+          duration_minutes: input.durationMinutes,
+          attendees: input.attendees,
+          room_items: input.roomCodes.map((room_code) => ({ room_code })),
+          source_room_group_id: input.roomGroupId,
+          complexity_weights: input.complexityWeights,
+          time_windows: input.timeWindows as unknown as Json,
+          curricula: input.curricula ? (input.curricula.map(toStoredCurriculum) as unknown as Json) : null,
+          source_curriculum_group_id: input.curriculumGroupId,
+          csv_filename: input.csvFilename,
+        })
+        .select("id")
+        .single();
+      if (error) throw new Error(`Otsingu salvestamine ebaõnnestus: ${error.message}`);
+
+      const response = await send(`/api/searches/${data.id}/run`, { method: "POST" });
+      if (response.status !== 202) {
+        const body = (await response.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error ?? "Otsingu käivitamine ebaõnnestus. Proovi uuesti.");
+      }
+      return data.id;
+    },
+
+    async status(id: string): Promise<SearchStatus> {
+      const { data, error } = await client
+        .from("searches")
+        .select("status, result, error, updated_at")
+        .eq("id", id)
+        .maybeSingle();
+      if (error) throw new Error(`Otsingu lugemine ebaõnnestus: ${error.message}`);
+      if (!data) throw new Error(`Unknown search ${id}`);
+      if (data.status === "done") return { status: "done", result: fromStoredResult(data.result as unknown as StoredResult) };
+      if (data.status === "failed") return { status: "failed", error: data.error ?? STUCK_MESSAGE };
+      if (now() - Date.parse(data.updated_at) >= STUCK_AFTER_MS) return { status: "failed", error: STUCK_MESSAGE };
+      return { status: data.status };
+    },
+  };
+}
