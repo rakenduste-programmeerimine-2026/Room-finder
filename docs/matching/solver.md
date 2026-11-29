@@ -89,14 +89,14 @@ How many pairs are left in practice depends on the data and must not be relied o
 | CP-SAT time limit, all tiers together | 10 s |
 | Request body of the Python function | ≤ 4.5 MB (413 above, 400 when empty) |
 | Displayed score | rounded to 2 decimals |
-| Internal search deadline | about 100 s, below the frontend's 120 s give-up |
+| Internal search deadline | search loads until 240 s, the final check until 250 s, within the run route's `maxDuration = 300` (#23 Decisions: "Use Vercel's 300 s", "Tighten + stuck rule"); a search still running after 300 s is shown as failed |
 
 A cap exceeded, a solver error or a solver timeout sets `status = failed` with a clear `error` `[DECISION #16]`.
 
 ## ASIO and caching
 
 - `[DECISION #16]` "use caching, scraping is allowed". Recorded in #5.
-- ASIO data is cached across searches per (resource, ISO week) with a short TTL of about 5–15 min `[UNCONFIRMED #16]`. Requests are deduplicated within a search.
+- ASIO data is cached across searches per (resource, Tallinn week) for 2 hours in Vercel's Runtime Cache (`'use cache: remote'`, #21 Decisions). Requests are deduplicated within a search.
 - Fetching from ASIO, not the solver, is the expected bottleneck `[AUDIT performance-analyst, #16]`. Rooms are filtered by capacity and weight before fetching, and only weeks containing candidate starts are fetched.
 
 ## Testing
@@ -121,4 +121,4 @@ A cap exceeded, a solver error or a solver timeout sets `status = failed` with a
 - #45 (Database & quality): Python in CI is done in #22; still open are the Vercel Python runtime, region, `maxDuration`, shared secret, preview protection, and the measured bundle size. OR-Tools with its dependencies is estimated at 170–240 MB, close to Vercel's Python function size limit.
 - Library audit of the Python handler and the OR-Tools pin: done for #22 (`ortools==9.15.6755`, Python 3.14, standard library only).
 - Frontend: `src/app/_lib/complexity.ts` can import `DEFAULT_COMPLEXITY_WEIGHTS` from `src/lib/matching/types.ts` and drop its `PLACEHOLDER(#22)`.
-- #23: document the `searches.status` state machine (`pending → running → done / failed`) in `docs/automata/`.
+- ~~#23: document the `searches.status` state machine~~ Done: `docs/automata/search-lifecycle.md`.

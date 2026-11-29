@@ -29,7 +29,7 @@ stateDiagram-v2
 
 | State | Meaning | Source |
 |---|---|---|
-| Rooms | the request's room codes are looked up in ASIO's room list | [UNDERSTANDING] a room ASIO does not list is left out (#23 Unconfirmed decisions) |
+| Rooms | the request's room codes are looked up in ASIO's room list | [REQUIREMENT #23] "Fail the search": a room ASIO does not list fails the search with its name |
 | Round | the matching runs on the optimistic input (unread pages are empty); the solver (CP-SAT in production) picks the winner | [REQUIREMENT #23] "Best-first, fill slots (Recommended)" and "CP-SAT each round as is" |
 | Reading | the winner's unread pages, topped up to an even number with the next pairs' pages | same |
 | Checking | the winner's pages are read again past the cache | [REQUIREMENT #23] "All winner's pages (Recommended)" |
@@ -53,4 +53,4 @@ Initial state: Rooms. Final states: Done, Failed.
 ## Unknowns
 
 - A fresh page that shows a class cancelled may make another start better, but the search keeps its answer (#23: a cancelled class only improves the answer).
-- Reading stops only through the source's budget and 72 s deadline; the core has no deadline of its own.
+- Reading stops only through the source's budget and deadlines (240 s for search loads, 250 s for the final check, counted from the request's start); the core has no deadline of its own.
