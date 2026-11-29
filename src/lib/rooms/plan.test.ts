@@ -71,4 +71,11 @@ describe("planRoomSync", () => {
     const current = [row("DEMO-1", "1"), ...Array.from({ length: 10 }, (_, i) => row(`OLD-${i}`, `o${i}`, false))];
     expect(() => planRoomSync(current, [asio("1", "DEMO-1")])).not.toThrow();
   });
+
+  it("frees ids that ASIO moved between two codes it still lists (found by the compliance review)", () => {
+    // X held id 1 and Y id 2; ASIO now lists X with 2 and Y with 1.
+    const plan = planRoomSync([row("DEMO-X", "1"), row("DEMO-Y", "2")], [asio("2", "DEMO-X"), asio("1", "DEMO-Y")]);
+    expect(plan.release.sort()).toEqual(["DEMO-X", "DEMO-Y"]);
+    expect(plan.deactivate).toEqual([]);
+  });
 });

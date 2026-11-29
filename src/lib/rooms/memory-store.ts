@@ -10,6 +10,7 @@ export function createMemoryRoomStore(rooms: SyncedRoom[] = []): RoomCatalogueSt
     rows: () => [...byCode.values()].map((room) => ({ ...room })).sort((a, b) => a.code.localeCompare(b.code)),
     syncedRooms: async () => [...byCode.values()].map((room) => ({ ...room })),
     async apply(plan, syncedAt) {
+      for (const code of plan.release) byCode.set(code, { ...byCode.get(code)!, asioId: null });
       for (const { code, clearAsioId } of plan.deactivate) {
         const room = byCode.get(code)!;
         byCode.set(code, { ...room, active: false, asioId: clearAsioId ? null : room.asioId });

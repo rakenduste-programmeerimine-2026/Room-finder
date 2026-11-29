@@ -12,12 +12,16 @@ type UtcInstant = string;
 export interface RoomCatalogueStore {
   /** Every row's synced fields, including rooms without an ASIO id. */
   syncedRooms(): Promise<SyncedRoom[]>;
-  /** Applies the plan (deactivations first, then upserts) and stamps `lastSyncedAt`, in one transaction. */
+  /** Applies the plan (releases, then deactivations, then upserts) and stamps `lastSyncedAt`, in one transaction. */
   apply(plan: RoomSyncPlan, syncedAt: UtcInstant): Promise<void>;
   state(): Promise<{ lastSyncedAt: UtcInstant | null; lastAttemptAt: UtcInstant | null }>;
   /** Stamps `lastAttemptAt = now` only if the last attempt is at least `minGapMs` old; atomic. */
   claimAttempt(now: UtcInstant, minGapMs: number): Promise<boolean>;
 }
+
+/** Any instant (ms, or ISO with milliseconds or "+00:00") as "YYYY-MM-DDTHH:MM:SSZ". */
+export const toUtcInstant = (t: number | string): UtcInstant =>
+  new Date(typeof t === "number" ? t : Date.parse(t)).toISOString().replace(/\.\d{3}Z$/, "Z");
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -90,8 +94,11 @@ export async function refreshRooms(deps: SyncDeps): Promise<RefreshAnswer> {
   const at = deps.now();
   if (!(await deps.store.claimAttempt(at, SYNC_RULES.attemptGapMs))) {
     const { lastSyncedAt, lastAttemptAt } = await deps.store.state();
-    const next = lastAttemptAt && new Date(Date.parse(lastAttemptAt) + SYNC_RULES.attemptGapMs).toISOString().replace(".000Z", "Z");
-    return { refreshed: false, lastSyncedAt, nextRefreshAt: next };
+    return {
+      refreshed: false,
+      lastSyncedAt: lastSyncedAt && toUtcInstant(lastSyncedAt),
+      nextRefreshAt: lastAttemptAt && toUtcInstant(Date.parse(lastAttemptAt) + SYNC_RULES.attemptGapMs),
+    };
   }
   await sync(deps);
   return { refreshed: true, lastSyncedAt: at, nextRefreshAt: null };

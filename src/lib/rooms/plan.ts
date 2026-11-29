@@ -17,6 +17,11 @@ export type RoomSyncPlan = {
   /** Rows to insert or update by code, active, with their ASIO id (a row without one is adopted). */
   upserts: { code: string; asioId: string; capacity: number | null; restricted: boolean }[];
   /**
+   * Rows ASIO still lists whose id ASIO now gives another code: they give the id
+   * up and get their new one from the upserts. Apply these first of all.
+   */
+  release: string[];
+  /**
    * Rows to mark inactive. `clearAsioId` when ASIO now lists that id under another
    * code (a rename), so the id can move; otherwise the id stays for a later return.
    * Apply these before the upserts, so an id is never held by two rows.
@@ -51,6 +56,7 @@ export function planRoomSync(current: SyncedRoom[], asio: AsioRoom[]): RoomSyncP
   const byCode = new Map(current.map((room) => [room.code, room]));
   const listedCode = new Map(asio.map((room) => [room.code, room.id]));
   const listedIds = new Set(asio.map((room) => room.id));
+  const codeOfId = new Map(asio.map((room) => [room.id, room.code]));
   const counts = { added: 0, updated: 0, renamed: 0, deactivated: 0 };
 
   const upserts = asio.map((room) => {
@@ -77,5 +83,10 @@ export function planRoomSync(current: SyncedRoom[], asio: AsioRoom[]): RoomSyncP
     }
   }
 
-  return { upserts, deactivate, counts };
+  // A row ASIO still lists whose id ASIO now gives another code (ids swapped or reused).
+  const release = current
+    .filter((room) => room.asioId !== null && listedCode.has(room.code) && codeOfId.has(room.asioId) && codeOfId.get(room.asioId) !== room.code)
+    .map((room) => room.code);
+
+  return { upserts, release, deactivate, counts };
 }
