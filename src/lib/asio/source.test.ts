@@ -6,7 +6,7 @@ import type { AsioBooking, AsioResource } from "./types";
 const room = (id: string): AsioResource => ({ kind: "room", id });
 const MONDAY = "2026-11-09";
 
-function setup(options: { budget?: number; deadlineMs?: number } = {}) {
+function setup(options: { budget?: number; deadlineMs?: number; checkDeadlineMs?: number } = {}) {
   let clock = 0;
   const week = vi.fn(async (resource: AsioResource, monday: string, fresh: boolean): Promise<AsioBooking[]> => [
     { id: `${resource.id}-${monday}-${fresh}`, start: "2026-11-09T08:15:00Z", end: "2026-11-09T09:45:00Z", courses: [] },
@@ -95,17 +95,17 @@ describe("createSearchSource", () => {
 
 describe("createSearchSource, cases found by the test audit", () => {
   it("keeps its chosen budget and deadline", () => {
-    expect(SEARCH_DEFAULTS).toEqual({ budget: 150, deadlineMs: 72_000 });
+    expect(SEARCH_DEFAULTS).toEqual({ budget: 150, deadlineMs: 240_000, checkDeadlineMs: 270_000 });
   });
 
-  it("allows 150 loads by default and starts none at 72 s", async () => {
+  it("allows 150 loads by default and starts no search load at 240 s", async () => {
     const { source } = setup();
     const weeks = Array.from({ length: 150 }, (_, i) => source.week(room(String(i)), MONDAY));
     await Promise.all(weeks);
     await expect(source.week(room("150"), MONDAY)).rejects.toMatchObject({ kind: "budget" });
 
     const late = setup();
-    late.tick(71_999);
+    late.tick(239_999);
     await expect(late.source.week(room("1"), MONDAY)).resolves.toHaveLength(1);
     late.tick(1);
     await expect(late.source.week(room("2"), MONDAY)).rejects.toMatchObject({ kind: "deadline" });
@@ -144,5 +144,25 @@ describe("createSearchSource, cases found by the test audit", () => {
     await expect(failing.source.rooms()).rejects.toThrow("down");
     await expect(failing.source.rooms()).rejects.toThrow("down");
     expect(failing.rooms).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("createSearchSource, the final check's own deadline (#23: \"Use Vercel's 300 s\")", () => {
+  it("lets a fresh load start after the search deadline, until the check deadline", async () => {
+    const { source, tick } = setup({ deadlineMs: 1000, checkDeadlineMs: 2000 });
+    tick(1000);
+    await expect(source.week(room("1"), MONDAY)).rejects.toMatchObject({ kind: "deadline" });
+    tick(999); // 1 999 ms
+    await expect(source.week(room("1"), MONDAY, { fresh: true })).resolves.toHaveLength(1);
+    tick(1); // 2 000 ms
+    await expect(source.week(room("2"), MONDAY, { fresh: true })).rejects.toMatchObject({ kind: "deadline" });
+  });
+
+  it("starts fresh loads at the default 269.999 s but not at 270 s", async () => {
+    const { source, tick } = setup();
+    tick(269_999);
+    await expect(source.week(room("1"), MONDAY, { fresh: true })).resolves.toHaveLength(1);
+    tick(1);
+    await expect(source.week(room("2"), MONDAY, { fresh: true })).rejects.toMatchObject({ kind: "deadline" });
   });
 });

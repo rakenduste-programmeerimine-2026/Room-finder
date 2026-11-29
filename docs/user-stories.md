@@ -233,4 +233,5 @@ As an organiser, I want a search that needs too much of ASIO to fail clearly, so
 
 Acceptance criteria:
 - Given a budget of 150 and 150 loads used, when a 151st week is asked for, then it is rejected with a "budget" error; 150 loads succeed.
-- Given a deadline of 72 s, when a new load is asked for at 71.999 s, then it starts; at 72 s it is rejected with a "deadline" error, and weeks already loaded are still answered.
+- Given the search deadline of 240 s, when a new load is asked for at 239.999 s, then it starts; at 240 s it is rejected with a "deadline" error, and weeks already loaded are still answered.
+- Given the check deadline of 270 s, when the final check asks for a fresh load at 269.999 s, then it starts; at 270 s it is rejected.
