@@ -9,6 +9,8 @@ import {
   splitFields,
 } from "./time-windows-csv";
 
+const HEADER_HELP =
+  "päis peab olema üks neist: date,start,end või period_start,period_end,day_start,day_end,range_start,range_end (nimed võivad olla ka eesti keeles)";
 const csv = (...rows: string[]) => ["date,start,end", ...rows].join("\n");
 const errorsOf = (text: string) => {
   const result = parseTimeWindowsCsv(text);
@@ -49,18 +51,22 @@ describe("parseTimeWindowsCsv", () => {
     }]);
   });
 
-  it("sorts days and ranges and keeps overlapping rows", () => {
+  it("keeps the file order as the preference, groups a day's rows and keeps overlapping rows", () => {
     const [period] = windowsOf(csv(
       "2026-12-02,07:00Z,08:00Z",
       "2026-12-01,12:00Z,13:00Z",
+      "2026-12-02,06:00Z,07:00Z",
       "2026-12-01,08:00Z,13:00Z",
-      "2026-12-01,08:00Z,09:00Z",
     )).timeWindows;
-    expect(period.days.map((d) => d.start)).toEqual(["2026-11-30T22:00:00Z", "2026-12-01T22:00:00Z"]);
+    expect(period).toMatchObject({ start: "2026-11-30T22:00:00Z", end: "2026-12-02T22:00:00Z" });
+    expect(period.days.map((d) => d.start)).toEqual(["2026-12-01T22:00:00Z", "2026-11-30T22:00:00Z"]);
     expect(period.days[0].ranges.map((r) => `${r.start}–${r.end}`)).toEqual([
-      "2026-12-01T08:00:00Z–2026-12-01T09:00:00Z",
-      "2026-12-01T08:00:00Z–2026-12-01T13:00:00Z",
+      "2026-12-02T07:00:00Z–2026-12-02T08:00:00Z",
+      "2026-12-02T06:00:00Z–2026-12-02T07:00:00Z",
+    ]);
+    expect(period.days[1].ranges.map((r) => `${r.start}–${r.end}`)).toEqual([
       "2026-12-01T12:00:00Z–2026-12-01T13:00:00Z",
+      "2026-12-01T08:00:00Z–2026-12-01T13:00:00Z",
     ]);
   });
 
@@ -148,17 +154,17 @@ describe("parseTimeWindowsCsv", () => {
       ["", { row: 1, message: "fail on tühi" }],
       ["\n \n", { row: 1, message: "fail on tühi" }],
       ["date,start,end\n", { row: 1, message: "failis on ainult päis, aegu pole" }],
-      ["2026-12-01,08:00Z,10:00Z", { row: 1, message: "päis peab olema date,start,end (või kuupäev,algus,lõpp)" }],
-      ["date,start\n2026-12-01,08:00Z", { row: 1, message: "päis peab olema date,start,end (või kuupäev,algus,lõpp)" }],
-      ["date,date,end\n", { row: 1, message: "päis peab olema date,start,end (või kuupäev,algus,lõpp)" }],
-      ["date,start,end,slot_start\n", { row: 1, message: "päis peab olema date,start,end (või kuupäev,algus,lõpp)" }],
+      ["2026-12-01,08:00Z,10:00Z", { row: 1, message: HEADER_HELP }],
+      ["date,start\n2026-12-01,08:00Z", { row: 1, message: HEADER_HELP }],
+      ["date,date,end\n", { row: 1, message: HEADER_HELP }],
+      ["date,start,end,slot_start\n", { row: 1, message: HEADER_HELP }],
     ])("file %j → %j", (text, error) => {
       expect(errorsOf(text)).toEqual([error]);
     });
 
-    it("rejects a line longer than 200 characters", () => {
-      expect(errorsOf(csv(`2026-12-01,08:00Z,10:00Z${" ".repeat(177)}`))[0].message).toMatch(/pikem kui 200/);
-      expect(windowsOf(csv(`2026-12-01,08:00Z,10:00Z${" ".repeat(176)}`)).rows).toBe(1);
+    it("rejects a line longer than 300 characters", () => {
+      expect(errorsOf(csv(`2026-12-01,08:00Z,10:00Z${" ".repeat(277)}`))[0].message).toMatch(/pikem kui 300/);
+      expect(windowsOf(csv(`2026-12-01,08:00Z,10:00Z${" ".repeat(276)}`)).rows).toBe(1);
     });
   });
 
