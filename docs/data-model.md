@@ -405,4 +405,4 @@ Reported, not silently overridden (Standing rule 1):
 | #28 curricula, courses and curriculum groups (database) | Closed by this PR, partly; close the catalogue part as "not planned" | Curriculum groups are `saved_groups` with `kind = 'curriculum'`; the catalogue tables are not built (Q6). The original task list named #30, which is a backend issue; #28 is the matching database issue. |
 | #29 CSV storage bucket | Close as "not planned" | The raw CSV is not kept. If the backend needs it later, reopen. |
 | #30 curricula and course selection (backend) | Stays open | Backend work; its "Depends on #28" becomes "Depends on this PR". |
-| #31 parse CSV into time windows (backend) | Stays open; drop "Depends on #29" | It writes `searches.time_windows` and `csv_filename`. |
+| #31 parse CSV into time windows (backend) | Stays open; drop "Depends on #29" | It checks the file and returns its `csv` period (`POST /api/csv/check`, #31 Decisions); the search (#23) writes `searches.time_windows` and `csv_filename`. |
