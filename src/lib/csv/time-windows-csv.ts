@@ -22,8 +22,10 @@ export const MAX_DAYS = 200;
 export const MAX_RANGES_PER_DAY = 200;
 /** The UI's limit for the JSON of all time windows (`MAX_JSON_LENGTH`, below the table's 262 144 bytes). */
 export const MAX_JSON_LENGTH = 240_000;
-/** Bounds on the work for one file (performance analysis, #31). */
-export const MAX_ROWS = MAX_DAYS * MAX_RANGES_PER_DAY;
+/**
+ * Bounds on the work for one file (performance analysis, #31). No row cap is needed: reading stops
+ * after MAX_ERRORS bad rows, and good rows reach MAX_JSON_LENGTH after about 3 800 ranges.
+ */
 export const MAX_ERRORS = 50;
 const MAX_LINE = 200;
 
@@ -81,15 +83,16 @@ export function splitFields(line: string, separator: string): string[] | null {
   }
 }
 
-/** Midnight UTC of a real calendar date from 2000 to 2099, or null. */
-function dateMs(text: string): number | null {
+/** Midnight UTC of a real calendar date from 2000 to 2099 (as the UI), or a reason. */
+function dateMs(text: string): number | string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
-  if (!match) return null;
+  if (!match) return `kuupäev „${text}“ ei ole kujul AAAA-KK-PP`;
   const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
   const ms = Date.UTC(year, month - 1, day);
   const check = new Date(ms);
   const real = check.getUTCMonth() === month - 1 && check.getUTCDate() === day;
-  return real && year >= 2000 && year <= 2099 ? ms : null;
+  if (!real) return `kuupäeva ${text} ei ole kalendris`;
+  return year >= 2000 && year <= 2099 ? ms : "kuupäev peab olema aastatel 2000–2099";
 }
 
 /** Milliseconds after UTC midnight of "HH:MM:SSZ" or "HH:MMZ" (24:00 only as an end), or a reason. */
@@ -130,10 +133,7 @@ export function parseTimeWindowsCsv(text: string): CsvResult {
     const line = lines[i];
     if (line.trim() === "") continue;
     const fail = (message: string) => errors.push({ row: i + 1, message });
-    if (++rows > MAX_ROWS) {
-      fail(`failis on üle ${MAX_ROWS} rea`);
-      break;
-    }
+    rows++;
     if (line.length > MAX_LINE) {
       fail(`rida on pikem kui ${MAX_LINE} märki`);
       continue;
@@ -149,8 +149,8 @@ export function parseTimeWindowsCsv(text: string): CsvResult {
     }
     const date = fields[columns.date];
     const day = dateMs(date);
-    if (day === null) {
-      fail(/^\d{4}-\d{2}-\d{2}$/.test(date) ? `kuupäeva ${date} ei ole kalendris` : `kuupäev „${date}“ ei ole kujul AAAA-KK-PP`);
+    if (typeof day === "string") {
+      fail(day);
       continue;
     }
     const startTime = timeMs(fields[columns.start], false);

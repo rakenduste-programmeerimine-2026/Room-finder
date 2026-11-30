@@ -84,6 +84,12 @@ describe("parseTimeWindowsCsv", () => {
     expect(autumn).toMatchObject({ start: "2027-10-30T21:00:00Z", end: "2027-10-31T22:00:00Z" });
   });
 
+  it("accepts the first and last dates and times of the allowed range", () => {
+    expect(windowsOf(csv("2000-01-01,00:00Z,00:30Z")).timeWindows[0].days[0].start).toBe("1999-12-31T22:00:00Z");
+    expect(windowsOf(csv("2099-12-31,20:00Z,21:59:59Z")).rows).toBe(1);
+    expect(windowsOf(csv("2028-02-29,08:00Z,09:00Z")).rows).toBe(1);
+  });
+
   it("accepts 24:00Z only as an end", () => {
     // 24:00Z is 02:00 the next Tallinn day in winter, so only a range after Tallinn midnight fits
     expect(windowsOf(csv("2026-12-08,22:00Z,24:00Z")).timeWindows[0].days[0].ranges[0].end).toBe("2026-12-09T00:00:00Z");
@@ -112,7 +118,9 @@ describe("parseTimeWindowsCsv", () => {
       ["2026-02-30,08:00Z,10:00Z", "kuupäeva 2026-02-30 ei ole kalendris"],
       ["2026-2-3,08:00Z,10:00Z", "kuupäev „2026-2-3“ ei ole kujul AAAA-KK-PP"],
       ["08.12.2026,08:00Z,10:00Z", "kuupäev „08.12.2026“ ei ole kujul AAAA-KK-PP"],
-      ["1999-12-31,08:00Z,10:00Z", "kuupäeva 1999-12-31 ei ole kalendris"],
+      ["1999-12-31,08:00Z,10:00Z", "kuupäev peab olema aastatel 2000–2099"],
+      ["2100-01-01,08:00Z,10:00Z", "kuupäev peab olema aastatel 2000–2099"],
+      ["2100-02-29,08:00Z,10:00Z", "kuupäeva 2100-02-29 ei ole kalendris"],
       ["2026-12-08,10:00,12:00", "aeg „10:00“ peab olema UTC-s, lõpus Z (näiteks 08:00:00Z); aeg „12:00“ peab olema UTC-s, lõpus Z (näiteks 08:00:00Z)"],
       ["2026-12-08,10:00+02:00,12:00Z", "aeg „10:00+02:00“ ei ole kujul TT:MM:SSZ"],
       ["2026-12-08,8:00Z,12:00Z", "aeg „8:00Z“ ei ole kujul TT:MM:SSZ"],
