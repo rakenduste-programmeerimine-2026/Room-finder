@@ -81,4 +81,8 @@ Closes #<issue>
 ## Placeholders and known limitations
 ```
 
-Tick only what actually passed. The Pull Request needs a review from at least one other team member. Report the Pull Request link and anything the user needs to decide.
+Tick only what actually passed. The Pull Request needs a review from at least one other team member.
+
+After opening it, update the project board (`project-planning` skill, "Keep the board in sync"): add the Pull Request to the project with its `Role`, and set it to In review. Set the issue to In review too if the Pull Request closes it; if it only `Refs` the issue, the issue stays In progress.
+
+Report the Pull Request link and anything the user needs to decide.
