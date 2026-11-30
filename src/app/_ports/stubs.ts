@@ -120,7 +120,7 @@ const later = (instant: string, minutes: number) => toUtcInstant(Date.parse(inst
 function madeUpResult(input: SearchInput): SearchResult {
   const room = input.roomCodes
     .map((code) => DEMO_ROOMS.find((r) => r.code === code))
-    .find((r) => r && (input.attendees === null || r.capacity >= input.attendees));
+    .find((r) => r && (input.attendees === null || r.capacity === null || r.capacity >= input.attendees));
   const range = input.timeWindows[0]?.days[0]?.ranges[0];
   if (!room || !range) return { best: null, unsuitableGroups: [], warnings: [] };
   const end = later(range.start, input.durationMinutes);
