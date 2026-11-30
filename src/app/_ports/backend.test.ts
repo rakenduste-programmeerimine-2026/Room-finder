@@ -16,13 +16,13 @@ describe("createBackend", () => {
     expect(await createBackend().rooms.list()).toEqual(await createStubBackend().rooms.list());
   });
 
-  it("uses the real rooms, event types and room groups when Supabase is configured, and stubs for the rest", async () => {
+  it("uses the real rooms, event types, room groups and CSV check when Supabase is configured, and stubs for the rest", async () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test");
     const { createBackend } = await import("./backend");
     const { createStubBackend } = await import("./stubs");
     const [real, stub] = [createBackend(), createStubBackend()];
-    for (const port of ["rooms", "eventTypes", "roomGroups"] as const) expect(real[port], port).not.toEqual(stub[port]);
+    for (const port of ["rooms", "eventTypes", "roomGroups", "csvFiles"] as const) expect(real[port], port).not.toEqual(stub[port]);
     expect(Object.keys(real).sort()).toEqual(Object.keys(stub).sort());
   });
 });
