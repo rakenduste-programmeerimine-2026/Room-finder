@@ -95,6 +95,12 @@ ja seed'i PGlite'is (Postgres mälus, `tests/db/supabase-stub.sql` asendab
 Supabase'i rolle ja `auth.uid()`). Dockerit ega päris Supabase'i pole vaja;
 testid jooksevad ka CI-s.
 
+Vitestil on kaks projekti (`vitest.config.mts`): `unit` (jsdom) ja `db` (node).
+`db` projekti kuuluvad `tests/db/**/*.test.ts` ja `src/**/*.db.test.ts`, seega
+nimeta PGlite'i kasutav test väljaspool `tests/db/` kujul `*.db.test.ts`. `db`
+jookseb pärast `unit`-it, kuni nelja töölisega, et PGlite'i käivitus ei aeguks
+(#46). Ühte projekti saab käivitada nii: `npx vitest run --project db`.
+
 ### Pythoni lahendaja (OR-Tools)
 
 Aja ja ruumi valib Google OR-Tools CP-SAT failis `api/solve.py` – projekti ainus
