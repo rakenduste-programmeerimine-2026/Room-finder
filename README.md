@@ -62,11 +62,43 @@ tüüpe ja ruumigruppe päris Supabase'ist; ilma selleta jääb kõik näidisand
 saab anonüümse sessiooni (küpsisena), kui vorm ruumide nimekirja esimest korda
 loeb (#40).
 
-**Serveri saladused** (otsingu jaoks, #23, #57) loetakse ainult serveri
-keskkonnast, mitte `.env.local`-ist: `SUPABASE_SECRET_KEY` (kohalikult
-`npx supabase status` → `SECRET_KEY`), `SOLVER_URL` ja `SOLVER_SECRET`. Vercelis
-seab need andmebaasi roll (#57, kinnitamata). Kohalikult anna need käsureal, nt
-`SUPABASE_SECRET_KEY=… SOLVER_URL=… SOLVER_SECRET=… npx next dev`.
+#### Serveri saladused (#57)
+
+Serverikood, mis kirjutab seda, mida kliendid ei tohi (otsingu staatus ja
+tulemus #23, ruuminimekirja sünk #54), kasutab `createAdminClient()`-i
+([`src/lib/supabase/admin.ts`](src/lib/supabase/admin.ts)). See loeb
+**secret key'd** muutujast `SUPABASE_SECRET_KEY` ainult serveri keskkonnast:
+
+- **mitte kunagi** `.env.local`-i, repo'sse, `NEXT_PUBLIC_`-muutujasse ega
+  kliendikoodi (fail impordib `server-only`'i, nii et kliendikomponendist
+  importimine katkestab build'i);
+- võti peab algama `sb_secret_`; publishable või vana JWT-võtme lükkab klient
+  selge veaga tagasi.
+
+**Kohalikult** võta väärtus `npx supabase status` väljundist (`SECRET_KEY`) ja
+anna see ainult selle shelli seansile:
+
+```bash
+SUPABASE_SECRET_KEY=sb_secret_… SOLVER_URL=… SOLVER_SECRET=… npx next dev
+```
+
+```powershell
+$env:SUPABASE_SECRET_KEY="sb_secret_…"; $env:SOLVER_URL="…"; $env:SOLVER_SECRET="…"; npx next dev
+```
+
+**Vercelis** (Settings → Environment Variables) seab need andmebaasi roll käsitsi;
+see on välisseadistus, mitte repo osa:
+
+| Muutuja | Keskkonnad | Väärtus |
+|---|---|---|
+| `SUPABASE_SECRET_KEY` | Preview, Production | Hostitud projekti secret key (Supabase → Project Settings → API Keys) |
+| `SOLVER_URL` | Preview, Production | Sama deploy'i `/api/solve` (#45) |
+| `SOLVER_SECRET` | Preview, Production | Juhuslik pikk saladus, sama mõlemal poolel (#45) |
+
+Preview-deploy'del on Deployment Protection sees, nii et otsing saab
+`/api/solve`-i kutsuda ainult möödaviiguga: Settings → Deployment Protection →
+Protection Bypass for Automation (kuidas backend seda kasutab, otsustatakse
+#45-s; kinnitamata).
 
 #### Uus migratsioon
 
