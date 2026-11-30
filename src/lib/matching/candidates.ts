@@ -3,7 +3,6 @@ import { MatchError, type TimeWindows } from "./types";
 
 // Constants open to change (#16, #22 "Unconfirmed decisions").
 export const STEP_MINUTES = 15;
-export const MAX_DAY_HOURS = 25;
 export const MAX_STARTS = 20_000;
 export const MAX_WEEKS = 26;
 
@@ -29,20 +28,17 @@ export function candidateStarts(windows: TimeWindows, durationMinutes: number): 
       throw new MatchError("too_many_starts", `The times allow more than ${MAX_STARTS} start times; choose fewer days or shorter ranges.`);
     }
   };
-  // Free ranges per day (keyed by the day's interval, so the same day in a tool
-  // and a CSV period is one day). An event may use the union of one day's
-  // ranges (data model 5.4: "the solver takes the union"), never two days.
-  const freeByDay = new Map<string, Span[]>();
+  // Days are not a unit of the matching, only intervals (#31 Decisions: "do not
+  // use days internally use intervals", "Join overlapping days"): the free time
+  // is the union of all ranges without slots, whatever day or period they are
+  // in, so an event may run across touching ranges of two days.
+  const free: Span[] = [];
 
   for (const period of windows) {
     for (const day of period.days) {
-      if (toMs(day.end) - toMs(day.start) > MAX_DAY_HOURS * 60 * MINUTE) {
-        throw new MatchError("day_too_long", `A day may be at most ${MAX_DAY_HOURS} hours long.`);
-      }
-      const free = freeByDay.get(`${day.start}/${day.end}`) ?? [];
-      freeByDay.set(`${day.start}/${day.end}`, free);
       // A range or slot is clipped to its day (#22 Decisions: "it should be
-      // clipped"), at the day's UTC bounds as stored, so no event crosses them.
+      // clipped"), at the day's UTC bounds as stored. The database already
+      // requires a range inside its day, so this only guards other input.
       const [dayStart, dayEnd] = [toMs(day.start), toMs(day.end)];
       const clip = (i: { start: string; end: string }): Span => ({
         start: Math.max(toMs(i.start), dayStart),
@@ -61,10 +57,8 @@ export function candidateStarts(windows: TimeWindows, durationMinutes: number): 
     }
   }
 
-  for (const free of freeByDay.values()) {
-    for (const span of mergeSpans(free)) {
-      for (let start = span.start; start + duration <= span.end; start += STEP_MINUTES * MINUTE) add(start);
-    }
+  for (const span of mergeSpans(free)) {
+    for (let start = span.start; start + duration <= span.end; start += STEP_MINUTES * MINUTE) add(start);
   }
 
   const sorted = [...starts].sort((a, b) => a - b);

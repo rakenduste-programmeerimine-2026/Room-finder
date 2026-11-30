@@ -54,7 +54,7 @@ describe("candidateStarts", () => {
     expect(result).toContain("2026-12-01T08:30:00Z");
   });
 
-  it("never joins ranges of two days, so an event cannot run over the day's end", () => {
+  it("joins touching ranges of two days, so an event may run over a day's end (#31 Decisions)", () => {
     const day1 = { start: "2026-11-30T22:00:00Z", end: "2026-12-01T22:00:00Z" };
     const day2 = { start: "2026-12-01T22:00:00Z", end: "2026-12-02T22:00:00Z" };
     const w: TimeWindows = [{
@@ -65,7 +65,24 @@ describe("candidateStarts", () => {
         { ...day2, ranges: [{ start: day2.start, end: "2026-12-01T23:00:00Z" }] },
       ],
     }];
-    expect(starts(w, 60)).toEqual(["2026-12-01T21:00:00Z", "2026-12-01T22:00:00Z"]);
+    expect(starts(w, 60)).toEqual([
+      "2026-12-01T21:00:00Z",
+      "2026-12-01T21:15:00Z",
+      "2026-12-01T21:30:00Z",
+      "2026-12-01T21:45:00Z",
+      "2026-12-01T22:00:00Z",
+    ]);
+  });
+
+  it("joins ranges of overlapping days that are not the same day", () => {
+    // the tool's Tallinn day and a CSV day written in UTC (#31 Decisions: "Join overlapping days")
+    const tool = { start: "2026-11-30T22:00:00Z", end: "2026-12-01T22:00:00Z" };
+    const csv = { start: "2026-12-01T00:00:00Z", end: "2026-12-02T00:00:00Z" };
+    const w: TimeWindows = [
+      { ...tool, days: [{ ...tool, ranges: [{ start: "2026-12-01T08:00:00Z", end: "2026-12-01T09:00:00Z" }] }] },
+      { ...csv, days: [{ ...csv, ranges: [{ start: "2026-12-01T09:00:00Z", end: "2026-12-01T10:00:00Z" }] }] },
+    ];
+    expect(starts(w, 120)).toEqual(["2026-12-01T08:00:00Z"]);
   });
 
   it("joins the same day's ranges from a tool period and a CSV period", () => {
@@ -105,15 +122,15 @@ describe("candidateStarts", () => {
     expect(starts(windows([{ start, end }], { start, end }), 60).length).toBeGreaterThan(0);
   });
 
-  it("rejects a day longer than 25 hours", () => {
-    const day = { start: "2026-12-01T00:00:00Z", end: "2026-12-02T01:01:00Z" };
-    expect(() => candidateStarts(windows([{ start: day.start, end: "2026-12-01T01:00:00Z" }], day), 60)).toThrow(
-      expect.objectContaining({ code: "day_too_long" }),
-    );
+  it("accepts a day of any length, such as three days (#31 Decisions: \"Any interval\")", () => {
+    const day = { start: "2026-12-01T00:00:00Z", end: "2026-12-04T00:00:00Z" };
+    expect(candidateStarts(windows([{ start: "2026-12-02T23:00:00Z", end: "2026-12-03T01:00:00Z" }], day), 120)).toEqual([
+      Date.parse("2026-12-02T23:00:00Z"),
+    ]);
   });
 
   it(`allows ${MAX_STARTS} starts and rejects one more`, () => {
-    // 5-minute slots, 288 per UTC day, so the 25-hour and 26-week caps are not reached first.
+    // 5-minute slots, 288 per UTC day, so the 26-week cap is not reached first.
     const from = toMs("2026-12-01T00:00:00Z");
     const DAY = 86_400_000;
     const many = (count: number): TimeWindows => {
