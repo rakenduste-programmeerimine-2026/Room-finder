@@ -44,10 +44,10 @@ Raised here; to be added to the issues named in the Owner column with the fronte
 | UI-2 | Can the UI know the next-semester start date S before the search runs, to warn while the user picks days? | The backend returns the UTC instant of local midnight on S; until then a constant, `PLACEHOLDER(#20)` | Backend (#20) |
 | UI-3 | Does the search run asynchronously, and how does the UI follow it (polling `searches.status`, Realtime, or one long request)? | Polling every 2 s, giving up after 2 minutes | Backend (#23) |
 | UI-4 | The data model has an optional `course` per unsuitable group (5.5). Will the matching fill it? Frame 07 shows the course name. | `course` per unsuitable group, as in 5.5 | Backend (#22, #23) |
-| UI-5 | CSV times in UTC (data model Q2) are hard to write by hand. Could the CSV use local time? | UTC as in the data model; the help text shows the conversion | Backend (#31) |
+| UI-5 | CSV times in UTC (data model Q2) are hard to write by hand. Could the CSV use local time? | Answered in #31: "UTC only" | Backend (#31) |
 | UI-6 | Which ASIO link opens a room's calendar from the result? | Link hidden until the URL pattern is known | Backend (#21) |
 | UI-7 | Mockup room codes look like real buildings (A-543). The seed uses `DEMO-` codes. | Switch the frames to `DEMO-` codes in the next Figma pass | Frontend |
-| UI-8 | Is there a call that checks a CSV and returns row errors and the parsed time windows before the search is created? `searches.time_windows` is required on insert. | Yes, a separate check call | Backend (#31) |
+| UI-8 | Is there a call that checks a CSV and returns row errors and the parsed time windows before the search is created? `searches.time_windows` is required on insert. | Answered in #31: yes, `POST /api/csv/check` ("Route Handler (Recommended)"); the windows are saved with the search | Backend (#31) |
 | UI-9 | #23 says 1.2 is always required, #33 says the CSV may replace 1.2. Is a search with only a CSV valid? | Yes, an accepted CSV counts as 1.2 (data model section 2) | Backend (#23, #31) |
 | UI-10 | Is a time range shorter than the event duration invalid in the UI, or left to the matching? | Invalid in the UI | Backend (#20, #22) |
 | UI-11 | Does the matching leave out rooms whose capacity is below the attendee count (data model Q8)? Frame 01 says so under "Osalejaid". | Yes, `rooms.capacity` ≥ `searches.attendees` when the count is given | Backend (#22) |

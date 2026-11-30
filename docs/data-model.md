@@ -363,7 +363,7 @@ The database only checks that `result` is a JSON object; its content belongs to 
 | # | Question | Working assumption (**Unconfirmed**) | Who answers |
 |---|---|---|---|
 | Q1 | What are the four nested interval levels? | period → day → range → slot (each a real interval). Issue #6 proposed search → day → range → candidate slot; the search row has no interval of its own, so a period level replaces it. | Backend |
-| Q2 | CSV columns | One row = one range: `date,start,end` in UTC ISO 8601 (issue #6); optional fourth/fifth columns `slot_start,slot_end`. The backend groups rows into periods and days. | Backend |
+| Q2 | CSV columns | **Answered (#31):** "UTC only", "Excel-friendly (Recommended)": a header `date,start,end` (or `kuupäev,algus,lõpp`), one range per row, UTC date and times such as `08:00:00Z`; `,` or `;`; UTF-8 or Windows-1257. **Unconfirmed (#31):** no slot columns yet; all rows form one `csv` period of Tallinn days (5.4). | Backend |
 | Q3 | Default complexity weights and meaning | 1 = no penalty, 0 = excluded (#22); values in 5.3; one weight per class per search, no per-room override. | Backend |
 | Q4 | Are `rooms.event_types` needed? | Yes, to link a room to suitable event types and to seed the popularity list; can be dropped if unused. | Backend |
 | Q5 | Source of semester dates for the next-semester warning | Code constant or environment variable `PLACEHOLDER(#20)`, or read from ASIO. Not a table. | Backend |
