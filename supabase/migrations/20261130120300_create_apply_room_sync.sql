@@ -1,4 +1,4 @@
--- Applies one room-list sync (#53, #54; docs/data-model.md, 4.5).
+-- Applies one room-list sync (#53, #54; docs/data-model.md, 4.7).
 --
 -- p_plan is the backend's RoomSyncPlan (src/lib/rooms/plan.ts, #54):
 --   { "release":    ["<code>", ...],

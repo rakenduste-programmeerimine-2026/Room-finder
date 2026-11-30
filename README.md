@@ -51,11 +51,13 @@ ainult tema enda gruppe ja otsinguid. Andmemudel: [`docs/data-model.md`](docs/da
 | `rooms`        | Ruumide kataloog; kliendid ainult loevad                            |
 | `saved_groups` | Kasutaja salvestatud ruumi- ja õppekavagrupid eelisjärjestusega     |
 | `searches`     | Otsingu sisendite koopia, staatus ja tulemus (tulemuse kirjutab server) |
+| `room_sync_state` | Üks rida: ruuminimekirja viimane sünk ja katse; ainult server (#53) |
 
 Pilveprojektis on praegu **näidisruumid koodidega `DEMO-…`**
 ([`supabase/seed.sql`](supabase/seed.sql)). Päris ruumide kataloogi toob ASIO
-ruuminimekirja sünkroonimine (otsustatud #54-s, veel ehitamata; veerud #53);
-näidisruume see ei puuduta.
+ruuminimekirja sünkroonimine (#54, veel liitmata; andmebaasi pool #53:
+`apply_room_sync()`); näidisruume see ei puuduta. Need lülitatakse hiljem
+eraldi migratsiooniga välja, kui päris sünk on pilves õnnestunud.
 
 Pärast #40 liitmist: kui `.env.local` on olemas, loeb rakendus ruume, ürituse
 tüüpe ja ruumigruppe päris Supabase'ist; ilma selleta jääb kõik näidisandmetele (stub'idele). Brauser

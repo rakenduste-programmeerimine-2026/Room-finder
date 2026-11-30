@@ -1,4 +1,4 @@
--- Room-list sync state (#53, #54; docs/data-model.md, 4.4).
+-- Room-list sync state (#53, #54; docs/data-model.md, 4.6).
 --
 -- One row: when the room list was last synced and when a sync was last
 -- attempted. The 4th table: "refresh at most once a day for everyone" needs an
