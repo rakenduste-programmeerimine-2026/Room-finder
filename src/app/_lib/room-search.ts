@@ -19,7 +19,7 @@ export function searchRooms(rooms: readonly Room[], filter: RoomFilter): Room[] 
     .filter(
       (room) =>
         (!query || [room.code, ...room.aliases].some((text) => fold(text).includes(query))) &&
-        (filter.minCapacity === null || room.capacity >= filter.minCapacity) &&
+        (filter.minCapacity === null || room.capacity === null || room.capacity >= filter.minCapacity) &&
         (filter.complexity === "all" || room.complexity === filter.complexity) &&
         (!filter.teachingOnly || room.bookableForTeaching),
     )

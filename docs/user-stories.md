@@ -199,3 +199,39 @@ Acceptance criteria:
 - Given a changed duration, then every candidate range shorter than it is marked.
 - Given no attendee count, then the search can still run; given 1 or 10000, then it is accepted; given 0 or 10001, then it is rejected.
 - Given no name, then the search can still run; given a name of 100 characters, then it is accepted; given 101, then it is rejected.
+
+## ASIO search source
+
+### US-015: Read each ASIO week once per search
+
+Automaton: ASIO search source, NotLoaded → LoadedAny
+Source: [REQUIREMENT #21] "Count hits too (Recommended)"
+
+As the search, I want each room or group week loaded at most once and counted against the budget, so that ASIO is not asked twice and the budget is honest.
+
+Acceptance criteria:
+- Given a week not yet loaded and an open search, when it is asked for twice at once, then it is loaded once and `used` grows by 1.
+- Given a cache hit, then it still counts against the budget.
+
+### US-016: Check the winner fresh
+
+Automaton: ASIO search source, LoadedAny → LoadedFresh
+Source: [REQUIREMENT #23] "A key re-fetched once is never fetched again in the same search."
+
+As the search, I want to re-read the winning time's weeks past the cache once, so that the result is checked against current bookings.
+
+Acceptance criteria:
+- Given a week loaded from the cache, when it is asked for fresh, then it is loaded again, once, and `used` grows by 1.
+- Given a week loaded fresh, when it is asked for again, fresh or not, then the fresh answer is returned without a load.
+
+### US-017: Stop at the budget and the deadline
+
+Automaton: ASIO search source, Open → BudgetUsed / PastDeadline
+Source: [REQUIREMENT #21] "A search whose ASIO request budget is too small for its range fails with a clear error rather than returning partial data."
+
+As an organiser, I want a search that needs too much of ASIO to fail clearly, so that I never get a result built on partial data.
+
+Acceptance criteria:
+- Given a budget of 150 and 150 loads used, when a 151st week is asked for, then it is rejected with a "budget" error; 150 loads succeed.
+- Given the search deadline of 240 s, when a new load is asked for at 239.999 s, then it starts; at 240 s it is rejected with a "deadline" error, and weeks already loaded are still answered.
+- Given the check deadline of 250 s, when the final check asks for a fresh load at 249.999 s, then it starts; at 250 s it is rejected.

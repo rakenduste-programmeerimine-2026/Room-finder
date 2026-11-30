@@ -14,35 +14,68 @@ export type Database = {
   }
   public: {
     Tables: {
+      room_sync_state: {
+        Row: {
+          created_at: string
+          id: boolean
+          last_attempt_at: string | null
+          last_synced_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: boolean
+          last_attempt_at?: string | null
+          last_synced_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: boolean
+          last_attempt_at?: string | null
+          last_synced_at?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       rooms: {
         Row: {
+          active: boolean
           aliases: string[]
+          asio_id: string | null
           bookable_for_teaching: boolean
-          capacity: number
+          capacity: number | null
           code: string
           complexity: Database["public"]["Enums"]["room_acquisition_complexity"]
           created_at: string
           event_types: string[]
+          restricted: boolean
           updated_at: string
         }
         Insert: {
+          active?: boolean
           aliases?: string[]
+          asio_id?: string | null
           bookable_for_teaching?: boolean
-          capacity: number
+          capacity?: number | null
           code: string
           complexity?: Database["public"]["Enums"]["room_acquisition_complexity"]
           created_at?: string
           event_types?: string[]
+          restricted?: boolean
           updated_at?: string
         }
         Update: {
+          active?: boolean
           aliases?: string[]
+          asio_id?: string | null
           bookable_for_teaching?: boolean
-          capacity?: number
+          capacity?: number | null
           code?: string
           complexity?: Database["public"]["Enums"]["room_acquisition_complexity"]
           created_at?: string
           event_types?: string[]
+          restricted?: boolean
           updated_at?: string
         }
         Relationships: []
@@ -94,6 +127,7 @@ export type Database = {
           room_items: Json
           source_curriculum_group_id: string | null
           source_room_group_id: string | null
+          started_at: string | null
           status: Database["public"]["Enums"]["search_status"]
           time_windows: Json
           updated_at: string
@@ -114,6 +148,7 @@ export type Database = {
           room_items: Json
           source_curriculum_group_id?: string | null
           source_room_group_id?: string | null
+          started_at?: string | null
           status?: Database["public"]["Enums"]["search_status"]
           time_windows: Json
           updated_at?: string
@@ -134,6 +169,7 @@ export type Database = {
           room_items?: Json
           source_curriculum_group_id?: string | null
           source_room_group_id?: string | null
+          started_at?: string | null
           status?: Database["public"]["Enums"]["search_status"]
           time_windows?: Json
           updated_at?: string
@@ -160,6 +196,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      apply_room_sync: {
+        Args: { p_plan: Json; p_synced_at: string }
+        Returns: undefined
+      }
+      claim_room_sync_attempt: {
+        Args: { p_min_gap_ms: number; p_now: string }
+        Returns: boolean
+      }
       event_type_popularity: {
         Args: never
         Returns: {
@@ -167,6 +211,7 @@ export type Database = {
           use_count: number
         }[]
       }
+      get_room_sync_state: { Args: never; Returns: Record<string, unknown> }
       is_utc_instant: { Args: { value: Json }; Returns: boolean }
       is_valid_complexity_weights: { Args: { weights: Json }; Returns: boolean }
       is_valid_group_items: {
