@@ -4,9 +4,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  * Makes sure the browser has a Supabase session without asking the user to
  * create an account: reuses the existing session or signs in anonymously.
  *
- * Call it right before the first database write (e.g. when the user
- * saves an event), not on every page view – that would create a user for
- * every visitor and bot.
+ * The room catalogue and event types need a session too, so the app calls it
+ * when they are first read, as the form loads (#40 Decisions: "Cookie session
+ * on page load"). The session lives in a cookie, so a returning browser keeps
+ * its user; only browsers that run the page create one, and Supabase limits
+ * anonymous sign-ins per IP (supabase/config.toml).
  *
  * @returns the (anonymous) user id, used as the owner of the saved data
  */

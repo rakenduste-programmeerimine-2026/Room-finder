@@ -26,7 +26,8 @@ const nameTaken = (error: { code?: string; message?: string } | null) =>
 export function createRoomGroupsAdapter(client: () => Client): RoomGroups {
   return {
     async list() {
-      // Without a session the user has saved nothing yet; a view must not create a user (anonymous-session.ts).
+      // Without a session the browser has saved nothing yet, so there is nothing to read (the session itself
+      // comes with the first catalogue read, #40: "Cookie session on page load").
       const supabase = client();
       if (!(await supabase.auth.getClaims()).data?.claims?.sub) return [];
       const { data, error } = await supabase.from("saved_groups").select("id, name, items").eq("kind", "room");
