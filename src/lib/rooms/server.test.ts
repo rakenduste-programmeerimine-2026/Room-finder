@@ -40,7 +40,7 @@ describe("handleRefresh", () => {
 
   it("says when ASIO's list looked truncated and was not used", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const store = createMemoryRoomStore(Array.from({ length: 4 }, (_, i) => ({ code: `DEMO-${i}`, asioId: String(i), capacity: 30, restricted: false, active: true })));
+    const store = createMemoryRoomStore(Array.from({ length: 4 }, (_, i) => ({ code: `DEMO-${i}`, asioId: String(i), capacity: 30, restricted: false, active: true, asioClass: null })));
     const result = await handleRefresh({ userId: async () => "u1", store: () => store, fetchRoomList: async () => list, now: at });
     expect(result).toEqual({ ok: false, error: "ASIO ruumide nimekiri tundub poolik, seega jäeti see kasutamata. Proovi homme uuesti." });
   });
@@ -70,5 +70,30 @@ describe("roomStore", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
     vi.stubEnv("SUPABASE_SECRET_KEY", "");
     expect(() => roomStore()).toThrow(NotConfiguredError);
+  });
+});
+
+describe("fetchRoomListFresh", () => {
+  const classLink = (param: string, text: string) =>
+    `<a href="/asio/kalenterit2/index.php?kt=tila&laji=${param}%7C%7C%25&guest=intranet%2Ftu&lang=est&ss_ttkal=" >${text}</a>`;
+  const roomLink = (id: string, title: string, code: string) =>
+    `<a href="/asio/kalenterit2/index.php?kt=tila&amp;guest=intranet%2Ftu&ctila=${id}" title="${title}"  class="l_browsing" >${code}</a>`;
+  const menu = [classLink("ARV", "ARV"), classLink("V%C4LIS", "VÄLIS")].join("\n");
+  const all = [menu, roomLink("1", "Arvutiklass* (35)", "A-406"), roomLink("2", "Seminariruum (25)", "A-006"), roomLink("50", "Muuseum", "KUMU")].join("\n");
+
+  it("gives each room its class, null for a room in no class when every page was read", async () => {
+    vi.spyOn(globalThis, "setTimeout").mockImplementation(((fn: () => void) => { fn(); return 0; }) as never);
+    const pages: Record<string, string> = {
+      "laji=%25%7C%7C%25": all,
+      "laji=ARV%7C": [menu, roomLink("1", "Arvutiklass* (35)", "A-406")].join("\n"),
+      "laji=V%C4LIS%7C": [menu, roomLink("50", "Muuseum", "KUMU")].join("\n"),
+    };
+    const fetchPage = async (url: string) => Object.entries(pages).find(([key]) => url.includes(key))![1];
+    const { fetchRoomListFresh } = await import("./server");
+    expect(await fetchRoomListFresh(fetchPage)).toEqual([
+      { id: "1", code: "A-406", capacity: 35, restricted: true, asioClass: "ARV" },
+      { id: "2", code: "A-006", capacity: 25, restricted: false, asioClass: null },
+      { id: "50", code: "KUMU", capacity: null, restricted: false, asioClass: "VÄLIS" },
+    ]);
   });
 });
