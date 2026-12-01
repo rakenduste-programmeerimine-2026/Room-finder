@@ -41,7 +41,7 @@ The manual (2018) also shows `ZZ_nonstrukt`, which ASIO no longer lists.
 
 - The AUD classes are ASIO's own capacity bands, so they suit #49's capacity classes (#70). Every AUD and ARV room has a capacity; the 109 rooms without one are SPE, ÜLD, NOU and VÄLIS.
 - Every class except AUD is restricted as a whole, also for rooms whose name has no `*`.
-- VÄLIS is not a university room: it should not be offered in the search (#68). The sync (#54) already drops e-learning and "JÄÄB ÄRA" entries by name, but not the other VÄLIS places.
+- VÄLIS is not a university room: it should not be offered in the search. The sync (#54) drops e-learning and "JÄÄB ÄRA" entries by name, and since #68 ("Do not sync them") every place ASIO lists under VÄLIS.
 - ARV needs institute permission (the requirement above); the computer classes' own notes agree (for example "Digitehnoloogiate instituut. Tasuline broneerimine …").
 
 ## Buildings
