@@ -4,15 +4,16 @@ Status: proposal for issue #6. Everything marked **Unconfirmed** is a working as
 
 ## 1. Summary
 
-The database stores three things:
+The database stores four things:
 
 | Table | What it holds | Who writes |
 |---|---|---|
-| `rooms` | The room catalogue: code, capacity, teaching flag, name aliases, acquisition complexity class, suitable event types. | Seed data and server code with the service role. Clients only read. |
+| `rooms` | The room catalogue: code, capacity (null when unknown), teaching flag, name aliases, acquisition complexity class, suitable event types, and from ASIO the room id, the usage restriction and whether ASIO still lists it. | Seed data; ASIO's room list through `apply_room_sync()` (#53; the backend's sync #54, not merged yet). Clients only read. |
+| `room_sync_state` | One row: when the room list was last synced and last attempted (#53). | Server code only, through `claim_room_sync_attempt()` and `apply_room_sync()`. Clients have no access. |
 | `saved_groups` | A user's saved, named and ranked groups: room groups (1.1) and curriculum and course groups (1.3). | The owner (`auth.uid()`). |
 | `searches` | One search: a snapshot of every input (rooms, complexity weights, event type, nested time windows, curricula, CSV file name) and its status and result. | The owner creates it; the server code writes the status and the result. |
 
-Lists, rankings and the nested time intervals are `jsonb` inside these rows. Data that changes often in ASIO (room bookings, class times) and the curriculum and course catalogue are not stored in the database; the scraper reads them live and caches them for a short time outside the database (#16).
+Lists, rankings and the nested time intervals are `jsonb` inside these rows. Data that changes often in ASIO (room bookings, class times) and the curriculum and course catalogue are not stored in the database; the scraper reads them live and caches the parsed pages for 2 hours in Vercel's Runtime Cache, outside the database (#16; decided in #21, PR #56).
 
 ## 2. Requirements coverage
 
@@ -22,10 +23,10 @@ Source: the team task description (backend role), quoted in issue #6 and in the 
 |---|---|---|
 | 0 | No user accounts, same principle as the previous project | Supabase anonymous sign-in; every user-owned row has `owner_id = auth.uid()` with row level security (section 6). |
 | 0 | Frontend uses Toastify for warnings | Not in the database: frontend only. |
-| 0 | Loading screen while waiting for the backend | Not in the database as a feature, but `searches.status` (`pending`, `running`, `done`, `failed`) lets the frontend show it and poll if the search runs asynchronously. |
+| 0 | Loading screen while waiting for the backend | Not in the database as a feature, but `searches.status` (`pending`, `running`, `done`, `failed`) lets the frontend show it and poll: the search runs asynchronously (decided in #23, not merged yet: the run route answers 202 and runs the search afterwards). |
 | 0 | UTC only | Every time column is `timestamptz`; every time inside `jsonb` is an ISO 8601 UTC string ending in `Z`, checked by the database (section 8). |
 | 1 | User forms room groups, ranks rooms, names and saves them | `saved_groups` with `kind = 'room'`, `name`, `items` (array order = rank). |
-| 1.1 | Room capacity | `rooms.capacity`. Used against `searches.attendees` (**Unconfirmed** addition). |
+| 1.1 | Room capacity | `rooms.capacity`, null when ASIO gives none (#49; the UI asks the organiser, Q13, Q14). Used against `searches.attendees` (**Unconfirmed** addition). |
 | 1.1 | Room code | `rooms.code` (primary key). |
 | 1.1 | Bookable for teaching | `rooms.bookable_for_teaching`. |
 | 1.1 | Name variants for search, many to one | `rooms.aliases text[]` with a GIN index; a trigger rejects an alias already used by another room, so each alias belongs to exactly one room. |
@@ -63,11 +64,21 @@ erDiagram
 
     ROOMS {
         text code PK
-        integer capacity
+        integer capacity "null = unknown"
         boolean bookable_for_teaching
         text_array aliases
         enum complexity
         text_array event_types
+        text asio_id UK "nullable"
+        boolean restricted
+        boolean active
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    ROOM_SYNC_STATE {
+        boolean id PK "always true: one row"
+        timestamptz last_synced_at
+        timestamptz last_attempt_at
         timestamptz created_at
         timestamptz updated_at
     }
@@ -97,12 +108,13 @@ erDiagram
         enum status
         jsonb result
         text error
+        timestamptz started_at
         timestamptz created_at
         timestamptz updated_at
     }
 ```
 
-Dotted lines are references inside `jsonb`. They are not foreign keys on purpose: groups and searches keep a room code even if the room is later removed from the catalogue, and the application validates codes on save.
+`ROOM_SYNC_STATE` has no relation to the other tables: it describes the `rooms` table as a whole. Dotted lines are references inside `jsonb`. They are not foreign keys on purpose: groups and searches keep a room code even if the room is later removed from the catalogue, and the application validates codes on save.
 
 ## 4. Tables
 
@@ -113,11 +125,16 @@ Common to all tables: `created_at timestamptz not null default now()`, `updated_
 | Column | Type | Null | Default | Checks and notes |
 |---|---|---|---|---|
 | `code` | `text` | PK | – | 1–32 characters, no surrounding spaces. ASIO room code. |
-| `capacity` | `integer` | not null | – | `capacity > 0`. |
+| `capacity` | `integer` | null | – | `capacity is null or capacity > 0`. Null = unknown: 109 of 252 ASIO rooms have none (#53, #49). Written by the sync from ASIO. |
 | `bookable_for_teaching` | `boolean` | not null | `false` | |
 | `aliases` | `text[]` | not null | `'{}'` | No null or empty elements, each trimmed and 1–100 characters, at most 20. Unique across rooms (trigger). GIN index. |
 | `complexity` | `room_acquisition_complexity` | not null | `'other'` | Enum: `google_form`, `institute_permission`, `university_permission`, `contact_owner`, `other`. |
 | `event_types` | `text[]` | not null | `'{}'` | Event types the room suits (**Unconfirmed**). Same element rules as `aliases`, 1–60 characters. |
+| `asio_id` | `text` | null | – | ASIO room id, unique. 1–64 characters, trimmed (**Unconfirmed** limit). Null for rooms the sync does not manage (seed `DEMO-`, hand-added) and for a renamed room's old row, which gives the id up (#54 Decisions: "New room, old inactive"). |
+| `restricted` | `boolean` | not null | `false` | ASIO's "*": usage restrictions apply (#53). Written by the sync. |
+| `active` | `boolean` | not null | `true` | False when ASIO no longer lists the room (#53: "Keep, mark inactive"). Inactive rooms stay readable, because saved groups and searches may name them; the frontend filters (#55). |
+
+The sync (#54) writes only `asio_id`, `capacity`, `restricted` and `active`. The fields the team curates by hand, `aliases`, `complexity`, `event_types` and `bookable_for_teaching`, are never written by it (#53). A room new from ASIO gets the column defaults: `complexity = 'other'`, `bookable_for_teaching = false` (ASIO's room list does not give it), and empty `aliases` and `event_types` (**Unconfirmed**).
 
 Alias search: `aliases @> array['A-543']` uses the GIN index. Partial, case-insensitive search runs in the client over the small catalogue.
 
@@ -153,6 +170,7 @@ Index: the unique constraint `(owner_id, kind, name)` also serves "list my group
 | `status` | `search_status` | not null | `'pending'` | Enum: `pending`, `running`, `done`, `failed`. |
 | `result` | `jsonb` | null | – | Set by the server code. Check: `status = 'done'` ⇔ `result is not null`. |
 | `error` | `text` | null | – | Up to 1000 characters. Check: `status = 'failed'` ⇔ `error is not null`. |
+| `started_at` | `timestamptz` | null | – | When the server claimed the search (#57). Set only by a trigger: stamped when the status leaves `pending`, cleared if it returns to `pending`, otherwise kept, even against the service role. Check: `status = 'pending'` ⇔ `started_at is null`. Rows that had already left `pending` when the column was added got `created_at` (**Unconfirmed**). |
 
 Index: `(owner_id, created_at desc)` for "my searches". `event_type_popularity()` reads and groups every row anyway, so an index on `lower(event_type)` would not help it and is not created.
 
@@ -160,7 +178,7 @@ Index: `(owner_id, created_at desc)` for "my searches". `event_type_popularity()
 
 ### 4.4 Function `event_type_popularity()`
 
-`returns table (event_type text, use_count bigint)`, `language sql`, `stable`, `security definer`, `set search_path = ''`. No parameters. It counts `searches.event_type` across all users (grouped by `lower()`, showing the most common spelling) and adds every `rooms.event_types` value with count 0, so that seeded types such as `koosolek` exist before the first search. Ordered by `use_count desc, event_type`. It never returns ids, owners, names or times.
+`returns table (event_type text, use_count bigint)`, `language sql`, `stable`, `security definer`, `set search_path = ''`. No parameters. It counts `searches.event_type` across all users (grouped by `lower()`, showing the most common spelling) and adds every `rooms.event_types` value with count 0, so that seeded types such as `koosolek` exist before the first search. Inactive rooms count too (the user's decision, #53: "loeb seed'i tüüpe kõigist ruumidest (ka mitteaktiivsetest)"). Ordered by `use_count desc, event_type`. It never returns ids, owners, names or times.
 
 `event_type` is free text, so a type typed by one user must not leak to others (**Unconfirmed decision**, Q12). A type is returned only when it is:
 
@@ -184,6 +202,32 @@ Every `start` and `end` must be a JSON string matching exactly one format:
 
 Rejected, among others: milliseconds (`…08:00:00.000Z`), any offset other than `Z` (`…08:00:00+02:00`, `…+00:00`), a lowercase `z`, a space instead of `T`, a date without a time, and missing seconds. Because only this one fixed-width, zero-padded UTC format is accepted, comparing the strings byte by byte orders them exactly like the instants they represent. The comparisons use the `"C"` collation (`collate pg_catalog."C"`), so the order does not depend on the database locale. So start/end order and nesting are checked with text comparison, with no cast to `timestamptz`, no dependence on the session time zone, and an honest `immutable` label. Tests cover each rejected form.
 
+### 4.6 `room_sync_state` and its functions
+
+The fourth table (#53). The room list is refreshed lazily, at most once a day for everyone (#54 Decisions: "Lazy, no scheduler"; #53 Unconfirmed: "not per user"). That needs an attempt time that two servers can claim atomically, also when the attempt fails. No column of the other three tables can hold it, so the earlier "3 tables" rule gives way here (the user's decision: "variant C – üherealine tabel room_sync_state").
+
+| Column | Type | Null | Default | Checks and notes |
+|---|---|---|---|---|
+| `id` | `boolean` | PK | `true` | `check (id)`: only one row can exist. The migration inserts it, so a claim is always one `update`. |
+| `last_synced_at` | `timestamptz` | null | – | Set by `apply_room_sync()`. Null = never synced. |
+| `last_attempt_at` | `timestamptz` | null | – | Set by `claim_room_sync_attempt()`. |
+
+Row level security is on with no policies, and `anon` and `authenticated` have no privileges. The functions below are `security definer`, `set search_path = ''`, and only `service_role` may execute them (`revoke … from public, anon, authenticated`).
+
+- `claim_room_sync_attempt(p_now timestamptz, p_min_gap_ms bigint) returns boolean`: one `update … set last_attempt_at = p_now where last_attempt_at is null or last_attempt_at <= p_now - gap`. Postgres re-checks the condition under the row lock, so of two simultaneous claims one wins. The caller gives the time, as the backend's contract does (`claimAttempt(now, minGapMs)`, #54), and the gap's end is included (**Unconfirmed**). The PGlite tests run on one connection, so they cannot prove real concurrency; the backend's integration test against local Supabase does (#53).
+- `get_room_sync_state(out last_synced_at, out last_attempt_at)`: the row, returned by PostgREST as one object. PostgREST writes times as `…+00:00`; the backend's adapter converts them to its `…Z` form.
+
+### 4.7 Function `apply_room_sync(p_plan jsonb, p_synced_at timestamptz)`
+
+Applies one sync, planned by the backend (`RoomSyncPlan` in `src/lib/rooms/plan.ts`, #54), in one transaction:
+
+1. `release`: codes whose `asio_id` becomes null (ids that moved between listed rooms).
+2. `deactivate`: `{ code, clearAsioId }`; `active = false`, and the id is cleared when ASIO now gives it to another code.
+3. `upserts`: `{ code, asioId, capacity (integer or null), restricted }`, inserted or updated by `code` with `active = true`. Only `asio_id`, `capacity`, `restricted` and `active` are written.
+4. `room_sync_state.last_synced_at = p_synced_at` (not `last_attempt_at`).
+
+Rows the plan does not name, such as the seed `DEMO-` rooms, stay as they are (#54 plan.ts: "Rows without an ASIO id are left alone"). **Unconfirmed:** a plan of the wrong shape, or a code or ASIO id twice in `upserts`, is rejected with an error; an unknown code in `release` or `deactivate` changes nothing; other keys such as `counts` are ignored; any failing row rolls the whole sync back. Same privileges as 4.6.
+
 ## 5. JSON shapes
 
 The TypeScript types below describe the JSON; the generated `src/lib/supabase/database.types.ts` types these columns only as `Json`. Typed helpers and the application's validation (zod or similar) are a backend decision. The database checks the structure that protects integrity; the application gives friendly error messages.
@@ -204,7 +248,7 @@ type RoomItems = RoomItem[]; // index 0 = most preferred
 ```ts
 type CourseRef = { code: string; name: string };
 type CurriculumItem = {
-  asio_id?: string;        // ASIO identifier, if the scraper needs it (Unconfirmed)
+  asio_id?: string;        // the ASIO study-year group, e.g. "IFIFB-1"; required in practice: the UI always sets it (#32), and a search fails without it (#23, **Unconfirmed**)
   university: string;      // "TLÜ"
   building: string;        // "Peahoone"
   institute: string;       // "DTI"
@@ -327,27 +371,28 @@ The database only checks that `result` is a JSON object; its content belongs to 
 
 ## 6. Row level security
 
-- **Anonymous sign-in.** Users never create accounts. `ensureAnonymousSession` gives every browser its own `auth.uid()` and the `authenticated` role. The `anon` role (no session) gets no table access and cannot run `event_type_popularity()`.
+- **Anonymous sign-in.** Users never create accounts. `ensureAnonymousSession` gives every browser its own `auth.uid()` and the `authenticated` role. The `anon` role (no session) gets no table access and cannot run `event_type_popularity()`. Decided in #40 (not merged yet): the browser gets its session, kept in a cookie, when the room catalogue is first read as the form loads ("Cookie session on page load"); a returning browser keeps its user.
 - **Privileges first, policies second.** As in the previous project, Supabase's default `grant all` to `anon` and `authenticated` is revoked and only the needed privileges are granted, so a wrong policy cannot expose more.
-- **Service role** bypasses RLS and is used only in server code (`src/lib/supabase/` server client with a secret key from the environment, never in the repository or the client).
+- **Service role** bypasses RLS and is used only in server code: `createAdminClient()` in `src/lib/supabase/admin.ts` (#57), with `SUPABASE_SECRET_KEY` from the server environment (the shell locally, Vercel env when deployed), never in `.env.local`, the repository or the client. The file imports `server-only`, so a Client Component cannot import it.
 
 | Table | `authenticated` privileges | Policies |
 |---|---|---|
-| `rooms` | `select` | Everyone signed in can read. No insert, update or delete from clients. |
+| `rooms` | `select` | Everyone signed in can read, inactive rooms too. No insert, update or delete from clients. |
+| `room_sync_state` | none | RLS on, no policies. Only the service role, through the functions in 4.6 and 4.7. |
 | `saved_groups` | `select`, `insert`, `update (name, items)`, `delete` | All four: `owner_id = (select auth.uid())`. Another user's rows are invisible and unchangeable. |
-| `searches` | `select`, `insert`, `update (name)`, `delete` | All four: owner only. The insert check also requires `status = 'pending'`, `result is null`, `error is null`, so a client cannot fake a result. `status`, `result`, `error` are changed by the server code with the service role. |
+| `searches` | `select`, `insert`, `update (name)`, `delete` | All four: owner only. The insert check also requires `status = 'pending'`, `result is null`, `error is null`, so a client cannot fake a result. `status`, `result`, `error` are changed by the server code with the service role; `started_at` only by its trigger (4.3). |
 
-`event_type_popularity()` is `security definer` so it can count across all users, and it returns only aggregates (section 4.4). It is the only way to see anything derived from other users' searches.
+`event_type_popularity()` is `security definer` so it can count across all users, and it returns only aggregates (section 4.4). It is the only way to see anything derived from other users' searches. `claim_room_sync_attempt()`, `get_room_sync_state()` and `apply_room_sync()` are `security definer` too, but only the service role may execute them (4.6, 4.7).
 
 ## 7. Data sources
 
 | Data | Source |
 |---|---|
-| `rooms` | Development: `supabase/seed.sql` (sample rooms marked as sample data, fictional codes allowed). Production: open question; working assumption a versioned data migration or a server-side upsert with the service role. |
+| `rooms` | Development: `supabase/seed.sql` (sample rooms marked as sample data, fictional codes allowed). Production (decided in #54, the backend's sync not merged yet): ASIO's room list, synced lazily when it is 30 days old or a semester start has passed, plus a user's refresh at most once per 24 h (#54 Decisions). The database side is built (#53): the columns in 4.1, `room_sync_state` and the functions in 4.6 and 4.7. The seed `DEMO-` rooms stay active until a later migration turns them off once a real sync has run in the hosted project (follow-up). ~~Open question; working assumption a versioned data migration or a server-side upsert with the service role~~. |
 | `saved_groups` | The user, through the frontend (directly with RLS or through backend Server Actions, backend decision). |
 | `searches` inputs | The user (1.1–1.3) and the backend (1.4: parsed CSV into `time_windows`, `csv_filename`). |
-| `searches.status`, `result`, `error` | The backend with the service role, after the scraper and the solver run. |
-| Bookings and class times | ASIO, read live by the scraper; not stored in the database. Cached across searches per (resource, ISO week) with a short TTL of about 5–15 min (decided in #16: "use caching"; TTL **Unconfirmed**). |
+| `searches.status`, `result`, `error` | The backend with the service role, after the scraper and the solver run (decided in #23, not merged yet): `error` holds a short Estonian message (#23 Decisions: "Estonian text"), and a search still running 300 s after it started is shown as failed ("Tighten + stuck rule"). **Unconfirmed** (#23): the atomic claim, and that the 300 s count from the last change and cover pending searches too. The server-only client exists (`createAdminClient()`, #57), and `searches.started_at` (#57) now records the real start, which a rename no longer resets; the backend's stuck rule still counts from `updated_at` until it switches to `coalesce(started_at, created_at)` (follow-up for the role that owns it). |
+| Bookings and class times | ASIO, read live by the scraper; not stored in the database. Cached across searches per (resource, Tallinn week) for 2 hours in Vercel's Runtime Cache (decided in #16: "use caching"; #21: "Vercel remote cache", 2 hours; PR #56). |
 | Curriculum and course catalogue | ASIO, read live by the scraper (**Unconfirmed**); only the user's choices are stored. |
 | Default complexity weights, semester start | Code constants or environment variables: weights in `src/lib/matching/types.ts` (#22), semester start `PLACEHOLDER(#20)`. |
 
@@ -366,14 +411,16 @@ The database only checks that `result` is a JSON object; its content belongs to 
 | Q2 | CSV columns | One row = one range: `date,start,end` in UTC ISO 8601 (issue #6); optional fourth/fifth columns `slot_start,slot_end`. The backend groups rows into periods and days. | Backend |
 | Q3 | Default complexity weights and meaning | 1 = no penalty, 0 = excluded (#22); values in 5.3; one weight per class per search, no per-room override. | Backend |
 | Q4 | Are `rooms.event_types` needed? | Yes, to link a room to suitable event types and to seed the popularity list; can be dropped if unused. | Backend |
-| Q5 | Source of semester dates for the next-semester warning | Code constant or environment variable `PLACEHOLDER(#20)`, or read from ASIO. Not a table. | Backend |
-| Q6 | Source of the curriculum and course list | Read live from ASIO by the scraper; the database stores only the user's choices. | Backend |
+| Q5 | Source of semester dates for the next-semester warning | Code constant or environment variable `PLACEHOLDER(#20)`, or read from ASIO. Not a table. Today there are three placeholder copies (#23, the UI stub, #54); #20 gives one source. | Backend |
+| Q6 | Source of the curriculum and course list | Read live from ASIO by the scraper (#48); the database stores only the user's choices. A curriculum item is one ASIO study-year group (#32). | Backend |
 | Q7 | History of results | Searches stay until the owner deletes them; no automatic clean-up. | Team |
 | Q8 | Event length and attendee count | New columns `duration_minutes` (required) and `attendees` (optional); not in the task text but needed by the solver and the capacity data. | Backend |
-| Q9 | Production room catalogue | Seed for development; production by a data migration or a service-role upsert. | Backend |
-| Q10 | Does the search run asynchronously? | Yes (status enum); a synchronous run simply writes `done` at once. | Backend |
-| Q11 | Does the backend save the search result in the database (`searches.status`, `result`, `error` with the service role) or only send it to the frontend? | It saves it with the service role: safe, because the client cannot fake a result (clients have no update privilege on these columns). The service role key is used only in server code and never reaches the client or the repository. | Backend |
+| Q9 | Production room catalogue | **Answered (#54):** "beginning of semester, once a month with the option to request a refresh in the frontend once a day", "Lazy, no scheduler", "Keep, mark inactive". Database side built in #53 (4.1, 4.6, 4.7); the backend's sync is not merged yet. | Backend |
+| Q10 | Does the search run asynchronously? | **Answered (#23, not merged yet):** yes, within `maxDuration = 300` ("Use Vercel's 300 s"). **Unconfirmed:** `POST /api/searches/[id]/run` claims the search and answers 202; the search runs after the response. | Backend |
+| Q11 | Does the backend save the search result in the database (`searches.status`, `result`, `error` with the service role) or only send it to the frontend? | It saves it with the service role: safe, because the client cannot fake a result (clients have no update privilege on these columns). The service role key is used only in server code and never reaches the client or the repository. **Answered in part (#23):** errors are Estonian text ("Estonian text"). The server-only client is built: `createAdminClient()` in `src/lib/supabase/admin.ts` (#57). | Backend |
 | Q12 | Which event types may a user see? | Seeded types, types used by at least 2 different users, and the user's own types; `use_count` counts all users. A single user's free text never reaches others. | Team |
+| Q13 | Capacity classes for a room with unknown capacity (#49) | A code constant or enum, not a table (the user's decision: "mahutavusklassid enum'i või koodikonstandina, mitte tabelina"). Which role owns the constant and its values (e.g. "väike 1–10", "keskmine 11–30", "suur 31–100", "saal 101+" in #49) are open. Until then the database stores only `rooms.capacity = null`. | Team |
+| Q14 | Where the organiser's answer for an unknown capacity is stored (#49) | Open. #49's working assumption: per search, in the `room_items` snapshot; that would need `is_valid_group_items()` to allow a key besides `room_code`. The answer never updates the shared `rooms` catalogue (#49). | Team |
 
 ### Differences from the earlier working assumptions in issue #6
 
@@ -381,7 +428,7 @@ Reported, not silently overridden (Standing rule 1):
 
 | Issue #6 / linked issues | This model | Reason |
 |---|---|---|
-| About 10–12 tables (risk in #6) | 3 tables, lists in `jsonb` and arrays | Lecturer's guidance on table count; the user's instruction. |
+| About 10–12 tables (risk in #6) | 4 tables, lists in `jsonb` and arrays | Lecturer's guidance on table count; the user's instruction. The fourth, `room_sync_state` (#53), holds the atomic sync-attempt claim that the other three cannot (4.6). |
 | Weight per complexity class, overridable per room in a group (#6, #8) | One weight per class, per search | The task ties the weight to the complexity class; the per-room override is not in the task text. |
 | Room ↔ event type N:M, popularity counter (#6, #7) | `rooms.event_types text[]` and a computed popularity function | Same relation without extra tables; no counter that can drift. |
 | Next-semester dates in a configuration table (#6, #12) | Code constant / environment variable / ASIO | Not user data; no table needed. |

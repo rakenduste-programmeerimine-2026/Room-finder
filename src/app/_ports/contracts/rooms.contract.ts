@@ -13,7 +13,7 @@ export function roomsContract(make: () => Rooms): void {
     it("gives every room the fields the editor shows, within the database limits", async () => {
       for (const room of await make().list()) {
         expect(room.code).toMatch(/^\S(.{0,30}\S)?$/);
-        expect(Number.isInteger(room.capacity) && room.capacity > 0).toBe(true);
+        expect(room.capacity === null || (Number.isInteger(room.capacity) && room.capacity > 0)).toBe(true);
         expect(typeof room.bookableForTeaching).toBe("boolean");
         expect(COMPLEXITIES).toContain(room.complexity);
         for (const text of [...room.aliases, ...room.eventTypes]) {

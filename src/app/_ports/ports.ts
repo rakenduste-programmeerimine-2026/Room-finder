@@ -27,7 +27,8 @@ export type Complexity = (typeof COMPLEXITIES)[number];
 /** A room in the catalogue (`rooms`, data model 4.1). */
 export type Room = {
   code: string;
-  capacity: number;
+  /** Seats, or null when unknown (#49): such a room is never filtered out as too small. */
+  capacity: number | null;
   bookableForTeaching: boolean;
   /** Name variants the room can be found by. */
   aliases: string[];
