@@ -34,6 +34,39 @@ gh project item-add <project-number> --owner <owner> --url <issue-url>
 gh project item-list <project-number> --owner <owner>
 ```
 
+## Keep the board in sync
+
+The project is GitHub Project 12 of `rakenduste-programmeerimine-2026` (fields `Status`: Backlog, Ready, In progress, In review, Done; `Role`: Database, Quality, Backend, Frontend). Its built-in workflows only add items to Backlog, mark closed items Done and react to merged Pull Requests; everything else is manual (#59).
+
+| When | Do |
+|---|---|
+| An issue is created | Add it to the project, give it a milestone, set `Role` from its `role:` label (leave it empty for a shared issue). |
+| Work starts on it (its branch is created) | Set its `Status` to In progress. |
+| Its Pull Request is opened | Add the Pull Request to the project with `Role`, and set both the issue and the Pull Request to In review. A Pull Request that only `Refs` its issue leaves the issue In progress. |
+| Code uses a dummy value for it | Label the issue `placeholder` (and `external-dependency` for anything outside this repository). |
+| Its decision is recorded and nothing is left to do | Close it with a comment pointing to the decision. |
+| Merged or closed | Check that it moved to Done. |
+
+Status and Role are set by item id; look the ids up rather than hard-coding them:
+
+```bash
+O=rakenduste-programmeerimine-2026
+PROJECT=$(gh project view 12 --owner $O --format json --jq .id)
+STATUS=$(gh project field-list 12 --owner $O --format json --jq '.fields[]|select(.name=="Status")|.id')
+IN_PROGRESS=$(gh project field-list 12 --owner $O --format json --jq '.fields[]|select(.name=="Status")|.options[]|select(.name=="In progress")|.id')
+ITEM=$(gh project item-list 12 --owner $O --limit 200 --format json --jq '.items[]|select(.content.number==<n>)|.id')
+gh project item-edit --project-id $PROJECT --id $ITEM --field-id $STATUS --single-select-option-id $IN_PROGRESS
+```
+
+A newly added item may take a few seconds to appear in `item-list`.
+
+Check for drift before reporting a planning task as done: every open issue is on the board with a milestone; no item is in Backlog while its branch has commits; every open Pull Request is on the board; and no closed issue is outside Done.
+
+```bash
+gh project item-list 12 --owner rakenduste-programmeerimine-2026 --limit 200 --format json \
+  --jq '.items[]|"\(.content.number)\t\(.content.type)\t\(.status)\t\(.role // "-")\t\(.milestone.title // "NO MILESTONE")"'
+```
+
 ## External work and placeholders
 
 If a task needs something created, configured or connected outside this project, such as the Vercel project, the hosted Supabase project or access to ASIO:

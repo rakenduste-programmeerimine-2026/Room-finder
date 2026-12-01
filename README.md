@@ -51,10 +51,56 @@ ainult tema enda gruppe ja otsinguid. Andmemudel: [`docs/data-model.md`](docs/da
 | `rooms`        | Ruumide kataloog; kliendid ainult loevad                            |
 | `saved_groups` | Kasutaja salvestatud ruumi- ja õppekavagrupid eelisjärjestusega     |
 | `searches`     | Otsingu sisendite koopia, staatus ja tulemus (tulemuse kirjutab server) |
+| `room_sync_state` | Üks rida: ruuminimekirja viimane sünk ja katse; ainult server (#53) |
 
 Pilveprojektis on praegu **näidisruumid koodidega `DEMO-…`**
-([`supabase/seed.sql`](supabase/seed.sql)). Need jäävad sinna seni, kuni backend
-täidab päris ruumide kataloogi (`docs/data-model.md`, Q9).
+([`supabase/seed.sql`](supabase/seed.sql)). Päris ruumide kataloogi toob ASIO
+ruuminimekirja sünkroonimine (#54, veel liitmata; andmebaasi pool #53:
+`apply_room_sync()`); näidisruume see ei puuduta. Need lülitatakse hiljem
+eraldi migratsiooniga välja, kui päris sünk on pilves õnnestunud.
+
+Pärast #40 liitmist: kui `.env.local` on olemas, loeb rakendus ruume, ürituse
+tüüpe ja ruumigruppe päris Supabase'ist; ilma selleta jääb kõik näidisandmetele (stub'idele). Brauser
+saab anonüümse sessiooni (küpsisena), kui vorm ruumide nimekirja esimest korda
+loeb (#40).
+
+#### Serveri saladused (#57)
+
+Serverikood, mis kirjutab seda, mida kliendid ei tohi (otsingu staatus ja
+tulemus #23, ruuminimekirja sünk #54), kasutab `createAdminClient()`-i
+([`src/lib/supabase/admin.ts`](src/lib/supabase/admin.ts)). See loeb
+**secret key'd** muutujast `SUPABASE_SECRET_KEY` ainult serveri keskkonnast:
+
+- **mitte kunagi** `.env.local`-i, repo'sse, `NEXT_PUBLIC_`-muutujasse ega
+  kliendikoodi (fail impordib `server-only`'i, nii et kliendikomponendist
+  importimine katkestab build'i);
+- võti peab algama `sb_secret_`; publishable või vana JWT-võtme lükkab klient
+  selge veaga tagasi.
+
+**Kohalikult** võta väärtus `npx supabase status` väljundist (`SECRET_KEY`) ja
+anna see ainult selle shelli seansile:
+
+```bash
+SUPABASE_SECRET_KEY=sb_secret_… SOLVER_URL=… SOLVER_SECRET=… npx next dev
+```
+
+```powershell
+$env:SUPABASE_SECRET_KEY="sb_secret_…"; $env:SOLVER_URL="…"; $env:SOLVER_SECRET="…"; npx next dev
+```
+
+**Vercelis** (Settings → Environment Variables) seab need andmebaasi roll käsitsi;
+see on välisseadistus, mitte repo osa:
+
+| Muutuja | Keskkonnad | Väärtus |
+|---|---|---|
+| `SUPABASE_SECRET_KEY` | Preview, Production | Hostitud projekti secret key (Supabase → Project Settings → API Keys) |
+| `SOLVER_URL` | Preview, Production | Sama deploy'i `/api/solve` (#45) |
+| `SOLVER_SECRET` | Preview, Production | Juhuslik pikk saladus, sama mõlemal poolel (#45) |
+
+Preview-deploy'del on Deployment Protection sees, nii et otsing saab
+`/api/solve`-i kutsuda ainult möödaviiguga: Settings → Deployment Protection →
+Protection Bypass for Automation (kuidas backend seda kasutab, otsustatakse
+#45-s; kinnitamata).
 
 #### Uus migratsioon
 
@@ -83,6 +129,12 @@ ja seed'i PGlite'is (Postgres mälus, `tests/db/supabase-stub.sql` asendab
 Supabase'i rolle ja `auth.uid()`). Dockerit ega päris Supabase'i pole vaja;
 testid jooksevad ka CI-s.
 
+Vitestil on kaks projekti (`vitest.config.mts`): `unit` (jsdom) ja `db` (node).
+`db` projekti kuuluvad `tests/db/**/*.test.ts` ja `src/**/*.db.test.ts`, seega
+nimeta PGlite'i kasutav test väljaspool `tests/db/` kujul `*.db.test.ts`. `db`
+jookseb pärast `unit`-it, kuni nelja töölisega, et PGlite'i käivitus ei aeguks
+(#46). Ühte projekti saab käivitada nii: `npx vitest run --project db`.
+
 ### Pythoni lahendaja (OR-Tools)
 
 Aja ja ruumi valib Google OR-Tools CP-SAT failis `api/solve.py` – projekti ainus
@@ -96,6 +148,13 @@ py -3.14 -m venv .venv          # macOS/Linux: python3.14 -m venv .venv
 
 Test leiab Pythoni järjekorras: keskkonnamuutuja `SOLVER_PYTHON`, siis `.venv`, siis
 `python3`. CI paigaldab Pythoni ise.
+
+Kohalikuks otsinguks (#23) `next dev` Pythoni funktsiooni ei käivita. Lahendaja käib
+eraldi HTTP-serverina (`SOLVER_URL=http://127.0.0.1:8765`):
+
+```bash
+SOLVER_SECRET=local-only .venv/Scripts/python -c "import sys; sys.path.insert(0, 'api'); from http.server import HTTPServer; import solve; HTTPServer(('127.0.0.1', 8765), solve.handler).serve_forever()"
+```
 
 ## Skriptid
 

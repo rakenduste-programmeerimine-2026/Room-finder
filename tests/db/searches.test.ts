@@ -43,6 +43,9 @@ const TIME_WINDOWS = [
   },
 ];
 
+/** A valid start for a search that already left pending. */
+const STARTED = "2026-11-30T10:00:00Z";
+
 const JSON_COLUMNS = new Set(["room_items", "complexity_weights", "time_windows", "curricula", "result"]);
 
 /** Insert a valid search, changed by overrides; JSON columns are passed as jsonb. */
@@ -88,8 +91,8 @@ describe("searches constraints", () => {
     ["100-character name", { name: "n".repeat(100) }],
     ["curricula", { curricula: [curriculum] }],
     ["255-character CSV file name", { csv_filename: `${"f".repeat(251)}.csv` }],
-    ["done with a result", { status: "done", result: { best: null, unsuitable_groups: [] } }],
-    ["failed with an error", { status: "failed", error: "ASIO is down" }],
+    ["done with a result", { status: "done", started_at: STARTED, result: { best: null, unsuitable_groups: [] } }],
+    ["failed with an error", { status: "failed", started_at: STARTED, error: "ASIO is down" }],
   ])("accepts %s", async (_, overrides) => {
     await expect(insertSearch(overrides)).resolves.toBeDefined();
   });
@@ -116,10 +119,10 @@ describe("searches constraints", () => {
     ["time windows as an object", { time_windows: {} }, "searches_time_windows_valid"],
     ["empty CSV file name", { csv_filename: "" }, "searches_csv_filename_length"],
     ["256-character CSV file name", { csv_filename: "f".repeat(256) }, "searches_csv_filename_length"],
-    ["done without a result", { status: "done" }, "searches_result_matches_status"],
+    ["done without a result", { status: "done", started_at: STARTED }, "searches_result_matches_status"],
     ["pending with a result", { result: { best: null } }, "searches_result_matches_status"],
-    ["a result that is an array", { status: "done", result: [] }, "searches_result_matches_status"],
-    ["failed without an error", { status: "failed" }, "searches_error_matches_status"],
+    ["a result that is an array", { status: "done", started_at: STARTED, result: [] }, "searches_result_matches_status"],
+    ["failed without an error", { status: "failed", started_at: STARTED }, "searches_error_matches_status"],
     ["pending with an error", { error: "x" }, "searches_error_matches_status"],
   ])("rejects %s", async (_, overrides, error) => {
     await expect(insertSearch(overrides)).rejects.toThrow(error);
@@ -189,6 +192,64 @@ describe("searches row level security", () => {
     await db.exec(`update public.searches set status = 'running'`);
     await db.exec(`update public.searches set status = 'done', result = '{"best": null}'`);
     expect(await stateOfA()).toEqual({ name: null, status: "done" });
+  });
+
+  describe("started_at", () => {
+    async function startedAt(): Promise<Date | null> {
+      await actAsAdmin(db);
+      const { rows } = await db.query<{ started_at: Date | null }>(
+        "select started_at from public.searches where id = $1",
+        [searchOfA],
+      );
+      return rows[0].started_at;
+    }
+
+    it("is empty while pending and stamped when the server claims the search", async () => {
+      expect(await startedAt()).toBeNull();
+      await actAsService(db);
+      await db.exec(`update public.searches set status = 'running'`);
+      expect(await startedAt()).toBeInstanceOf(Date);
+    });
+
+    it("keeps the claim time through finishing, a rename and a manual write", async () => {
+      await actAsService(db);
+      await db.exec(`update public.searches set status = 'running'`);
+      const claimed = await startedAt();
+
+      await actAs(db, USER_A);
+      await db.exec(`update public.searches set name = 'Uus nimi'`);
+      await actAsService(db);
+      await db.exec(`update public.searches set started_at = '2000-01-01T00:00:00Z'`);
+      await db.exec(`update public.searches set status = 'failed', error = 'x'`);
+      expect(await startedAt()).toEqual(claimed);
+    });
+
+    it("is cleared if a search returns to pending", async () => {
+      await actAsService(db);
+      await db.exec(`update public.searches set status = 'running'`);
+      await db.exec(`update public.searches set status = 'pending'`);
+      expect(await startedAt()).toBeNull();
+    });
+
+    it("cannot be set by the owner", async () => {
+      await actAs(db, USER_A);
+      await expect(db.exec(`update public.searches set started_at = now()`)).rejects.toThrow(
+        "permission denied",
+      );
+    });
+
+    it("cannot be faked on insert", async () => {
+      await actAs(db, USER_A);
+      await expect(insertSearch({ started_at: "2026-11-30T10:00:00Z" })).rejects.toThrow(
+        "searches_started_at_matches_status",
+      );
+    });
+
+    it("is required once a search left pending", async () => {
+      await expect(insertSearch({ status: "done", result: { best: null } })).rejects.toThrow(
+        "searches_started_at_matches_status",
+      );
+    });
   });
 
   it("does not let anon read", async () => {
