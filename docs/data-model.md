@@ -224,7 +224,7 @@ Applies one sync, planned by the backend (`RoomSyncPlan` in `src/lib/rooms/plan.
 1. `release`: codes whose `asio_id` becomes null (ids that moved between listed rooms).
 2. `deactivate`: `{ code, clearAsioId }`; `active = false`, and the id is cleared when ASIO now gives it to another code.
 3. `upserts`: `{ code, asioId, capacity (integer or null), restricted }`, inserted or updated by `code` with `active = true`. Only `asio_id`, `capacity`, `restricted` and `active` are written.
-4. `room_sync_state.last_synced_at = p_synced_at` (not `last_attempt_at`).
+4. `room_sync_state.last_synced_at = p_synced_at where id` (not `last_attempt_at`). The `where id` was added by `20261202120000_fix_apply_room_sync_where.sql` (#67, see section 6).
 
 Rows the plan does not name, such as the seed `DEMO-` rooms, stay as they are (#54 plan.ts: "Rows without an ASIO id are left alone"). **Unconfirmed:** a plan of the wrong shape, or a code or ASIO id twice in `upserts`, is rejected with an error; an unknown code in `release` or `deactivate` changes nothing; other keys such as `counts` are ignored; any failing row rolls the whole sync back. Same privileges as 4.6.
 
@@ -383,6 +383,8 @@ The database only checks that `result` is a JSON object; its content belongs to 
 | `searches` | `select`, `insert`, `update (name)`, `delete` | All four: owner only. The insert check also requires `status = 'pending'`, `result is null`, `error is null`, so a client cannot fake a result. `status`, `result`, `error` are changed by the server code with the service role; `started_at` only by its trigger (4.3). |
 
 `event_type_popularity()` is `security definer` so it can count across all users, and it returns only aggregates (section 4.4). It is the only way to see anything derived from other users' searches. `claim_room_sync_attempt()`, `get_room_sync_state()` and `apply_room_sync()` are `security definer` too, but only the service role may execute them (4.6, 4.7).
+
+**Rule: every `UPDATE` and `DELETE` in a function has a `WHERE` (#67).** Supabase loads the `safeupdate` extension for API (PostgREST) requests. It refuses an `UPDATE` or `DELETE` without a `WHERE` of its own, also inside a function called through `rpc`. A `WHERE` only in a subquery does not count. For a one-row table, write `where id`. PGlite cannot load `safeupdate`, so `tests/db/safeupdate.test.ts` scans the source of every `public` function after all migrations and fails on such a statement. Plain statements in migrations are not affected, because `db push` does not go through the API.
 
 ## 7. Data sources
 
