@@ -49,7 +49,10 @@ function monthsBefore(date: LocalDate, months: number): LocalDate {
 export function warnFrom(now: UtcInstant, adminDate: UtcInstant | null): UtcInstant {
   const at = Date.parse(now);
   if (Number.isNaN(at)) throw new RangeError(`Not a UTC instant: ${now}`);
-  if (adminDate !== null && Date.parse(adminDate) > at) return midnight(tallinnDateOf(adminDate));
+  if (adminDate !== null) {
+    const day = midnight(tallinnDateOf(adminDate));
+    if (Date.parse(day) > at) return day;
+  }
   const year = Number(tallinnDateOf(now).slice(0, 4));
   for (let y = year; ; y++) {
     for (const firstDay of SEMESTER_RULES.firstDays) {

@@ -45,6 +45,10 @@ describe("warnFrom with an admin date", () => {
     expect(warnFrom(now, "2027-04-10T12:34:56Z")).toBe("2027-04-09T21:00:00Z");
   });
 
+  it("falls back on the admin's own day even before the instant given, since it counts from that day's midnight", () => {
+    expect(warnFrom("2027-01-05T08:00:00Z", "2027-01-05T10:00:00Z")).toBe(SEP_2027);
+  });
+
   it.each([
     ["has passed", "2026-11-01T22:00:00Z"],
     ["is exactly now", now],
