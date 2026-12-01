@@ -1,6 +1,9 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
-import { serviceClient, solverFromEnv } from "./config";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+// "server-only" throws outside a React Server environment; Vitest is neither.
+vi.mock("server-only", () => ({}));
+const { serviceClient, solverFromEnv } = await import("./config");
 
 describe("solverFromEnv", () => {
   it.each([
@@ -18,7 +21,20 @@ describe("solverFromEnv", () => {
 });
 
 describe("serviceClient", () => {
-  it("says the server-only client is not there yet (PLACEHOLDER #57)", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ["no secret key", ""],
+    ["the publishable key instead", "sb_publishable_test"],
+  ])("is not configured with %s (the run route answers 503)", (_, key) => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
+    vi.stubEnv("SUPABASE_SECRET_KEY", key);
     expect(() => serviceClient()).toThrow(expect.objectContaining({ code: "not_configured" }));
+  });
+
+  it("builds the admin client from the server environment (#57)", () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
+    vi.stubEnv("SUPABASE_SECRET_KEY", "sb_secret_test");
+    expect(serviceClient()).toHaveProperty("from");
   });
 });

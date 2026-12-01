@@ -4,6 +4,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { httpSolver, type Solver } from "@/lib/matching/solver";
+import { createAdminClient } from "@/lib/supabase/admin";
 import type { Database } from "@/lib/supabase/database.types";
 import { SearchError } from "./search";
 
@@ -22,10 +23,14 @@ export function solverFromEnv(env: Record<string, string | undefined> = process.
 }
 
 /**
- * PLACEHOLDER(#57): the Supabase client with the server key comes from
- * `src/lib/supabase/admin.ts`, which the Database & quality role adds. Until
- * then a search cannot be claimed, and the run route answers 503.
+ * The Supabase client with the server key (#57, `src/lib/supabase/admin.ts`), for the search's
+ * status, result and error. Without `SUPABASE_SECRET_KEY` in the server environment a search
+ * cannot be claimed, and the run route answers 503.
  */
 export function serviceClient(): SupabaseClient<Database> {
-  throw new SearchError("not_configured", "The server-only Supabase client does not exist yet (#57)");
+  try {
+    return createAdminClient();
+  } catch (error) {
+    throw new SearchError("not_configured", error instanceof Error ? error.message : String(error));
+  }
 }
