@@ -73,6 +73,22 @@ describe("roomStore", () => {
   });
 });
 
+describe("handleRefresh with room classes", () => {
+  it("answers a missing VÄLIS page like an incomplete list, and changes nothing", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { RoomClassError } = await import("./classes");
+    const store = createMemoryRoomStore();
+    const result = await handleRefresh({
+      userId: async () => "u1",
+      store: () => store,
+      fetchRoomList: async () => { throw new RoomClassError("The VÄLIS page could not be read"); },
+      now: at,
+    });
+    expect(result).toEqual({ ok: false, error: "ASIO ruumide nimekiri tundub poolik, seega jäeti see kasutamata. Proovi homme uuesti." });
+    expect(store.rows()).toEqual([]);
+  });
+});
+
 describe("fetchRoomListFresh", () => {
   const classLink = (param: string, text: string) =>
     `<a href="/asio/kalenterit2/index.php?kt=tila&laji=${param}%7C%7C%25&guest=intranet%2Ftu&lang=est&ss_ttkal=" >${text}</a>`;

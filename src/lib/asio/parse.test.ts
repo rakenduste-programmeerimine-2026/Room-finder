@@ -329,6 +329,10 @@ describe("parseRoomClasses", () => {
     ]);
   });
 
+  it("skips the encoded 'all rooms' link", () => {
+    expect(parseRoomClasses(classLink("%25", "Kõik ruumid"))).toEqual([]);
+  });
+
   it("finds none on a page that is not a room list", () => {
     expect(parseRoomClasses("<html>ASIO EduERP</html>")).toEqual([]);
   });

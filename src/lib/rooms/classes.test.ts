@@ -64,6 +64,15 @@ describe("readRoomClasses", () => {
     expect(complete).toBe(false);
   });
 
+  it("still reads a page that starts just before the limit", async () => {
+    let t = 0;
+    const { fetchPage, asked } = asio({ ARV: page("1"), "AUD10-20": page("3"), "V%C4LIS": page("9"), RAK: page() });
+    const sleep = async () => { t += CLASS_FETCH.limitMs / 2 - 1; }; // the 2nd gap ends 2 ms before the limit
+    const { complete } = await readRoomClasses(fetchPage, MENU, { ...quiet, now: () => t, sleep });
+    expect(asked).toEqual(["V%C4LIS", "ARV", "AUD10-20"]);
+    expect(complete).toBe(false);
+  });
+
   it("leaves a room listed under two classes unclassified, so it keeps its class", async () => {
     const { fetchPage } = asio({ ARV: page("1", "5"), "AUD10-20": page("5"), "V%C4LIS": page(), RAK: page() });
     const { classOf, complete } = await readRoomClasses(fetchPage, MENU, quiet);
@@ -83,6 +92,7 @@ describe("class rules (#68 Decisions)", () => {
     ["VÄLIS", { complexity: null, restricted: true, synced: false }],
     ["AUD31-40", { complexity: null, restricted: false, synced: true }],
     [null, { complexity: null, restricted: false, synced: true }],
+    ["ZZ_nonstrukt", { complexity: null, restricted: false, synced: true }], // a class without a rule sets nothing
   ])("%s → %o", (asioClass, rule) => {
     expect(ruleFor(DEFAULT_CLASS_RULES, asioClass)).toEqual(rule);
   });

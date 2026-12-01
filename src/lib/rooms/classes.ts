@@ -42,7 +42,10 @@ export const ruleFor = (rules: Record<string, ClassRule>, asioClass: string | nu
 export const CLASS_FETCH = {
   /** Between two class pages: one at a time, never a burst. */
   gapMs: 1_500,
-  /** For the whole class step; the pages not read by then keep their rooms' previous class. */
+  /**
+   * No new class page starts after this; a page already started may still take its timeout and
+   * retry (up to about 30 s more). Pages not read keep their rooms' previous class.
+   */
   limitMs: 60_000,
   /** Classes the sync cannot do without: it must know which places to leave out. */
   required: ["VÄLIS"],
