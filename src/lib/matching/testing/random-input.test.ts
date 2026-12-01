@@ -18,6 +18,8 @@ describe("random inputs (#65)", () => {
     let shiftedPeriod = 0;
     let longDay = 0;
     let offGrid = 0;
+    let onlyJoined = 0;
+    let offBySeconds = 0;
     for (const seed of SEEDS) {
       const i = randomInput(seed);
       const duration = i.durationMinutes * MINUTE;
@@ -27,11 +29,18 @@ describe("random inputs (#65)", () => {
       if (days.some((d) => !d.start.endsWith("T00:00:00Z"))) shiftedPeriod++;
       if (days.some((d) => toMs(d.end) - toMs(d.start) > 25 * 3_600_000)) longDay++;
       if (starts.some((s) => (s / MINUTE) % 15 !== 0)) offGrid++;
+      // A start that fits in no single range (cut to its day): only joining ranges allows it.
+      const single = days.flatMap((d) => d.ranges.filter((r) => !r.slots?.length).map((r) => [Math.max(toMs(r.start), toMs(d.start)), Math.min(toMs(r.end), toMs(d.end))]));
+      const slotStarts = new Set(days.flatMap((d) => d.ranges.flatMap((r) => (r.slots ?? []).map((s) => toMs(s.start)))));
+      if (starts.some((s) => !slotStarts.has(s) && !single.some(([a, b]) => a <= s && s + duration <= b))) onlyJoined++;
+      if (starts.some((s) => s % MINUTE !== 0)) offBySeconds++;
     }
     // Each case appears in at least a few of the 300 inputs, so the property tests cover it.
     expect(acrossMidnight).toBeGreaterThanOrEqual(10);
     expect(shiftedPeriod).toBeGreaterThanOrEqual(10);
     expect(longDay).toBeGreaterThanOrEqual(10);
     expect(offGrid).toBeGreaterThanOrEqual(10);
+    expect(onlyJoined).toBeGreaterThanOrEqual(10);
+    expect(offBySeconds).toBeGreaterThanOrEqual(3);
   });
 });

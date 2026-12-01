@@ -35,9 +35,14 @@ export function randomInput(seed: number): MatchInput {
   // cross midnight can clash.
   const someIntervals = (count: number) =>
     Array.from({ length: count }, () => (r.next() < 0.2 ? interval(0, r.int(60, 76), r.int(1, 8)) : interval(r.int(0, 1), r.int(0, 36), r.int(1, 8))));
-  /** Sometimes off the quarter hour, so the 15-minute step follows a merged span's start (#65). */
-  const offGrid = (i: Interval): Interval =>
-    r.next() < 0.2 ? { start: toInstant(toMs(i.start) + 5 * MINUTE), end: i.end } : i;
+  /**
+   * Sometimes off the quarter hour, by minutes or by seconds (the CSV accepts HH:MM:SSZ), so the
+   * 15-minute step follows a merged span's start (#65).
+   */
+  const offGrid = (i: Interval): Interval => {
+    const shift = r.next() < 0.2 ? r.pick([5 * MINUTE, 30_000]) : 0;
+    return shift ? { start: toInstant(toMs(i.start) + shift), end: i.end } : i;
+  };
 
   const dayCount = r.int(1, 2);
   const days = [0, 1].slice(0, dayCount).map((day) => {
