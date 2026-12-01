@@ -58,11 +58,41 @@ describe("hardestSemester", () => {
     { windows: "teaching-weekdays", attendees: null, grid: "irregular" },
     { windows: "everything", attendees: 40, autumnBreak: true },
     { windows: "everything", attendees: 40, springBreak: true },
+    { windows: "round-the-clock", attendees: 40 },
   ] as const)("keeps at most one room per complexity class at each start (%o)", (scenario) => {
     const { problem, starts: s } = buildProblem(hardestSemester(scenario));
     expect(problem.pairRoom.length).toBeGreaterThan(0);
     expect(maxRoomsPerStart(problem)).toBeLessThanOrEqual(COMPLEXITIES.length);
     expect(problem.pairRoom.length).toBeLessThanOrEqual(COMPLEXITIES.length * s.length);
+  });
+
+  it("has CSV days that are not the tool's days, a pair touching at UTC midnight, and long weekend days (#65)", () => {
+    const [tool, csv] = input.timeWindows;
+    const toolDays = new Set(tool.days.map((d) => `${d.start}/${d.end}`));
+    expect(csv.days.some((d) => !toolDays.has(`${d.start}/${d.end}`))).toBe(true);
+    expect(csv.days.some((d) => toMs(d.end) - toMs(d.start) > 25 * 3_600_000)).toBe(true);
+    // A start whose event runs over UTC midnight, from Thursday's 22–24 Z into Friday's 00–01 Z.
+    const crossing = starts.filter((s) => new Date(s).getUTCDate() !== new Date(s + 90 * 60_000 - 1).getUTCDate());
+    expect(crossing.length).toBeGreaterThan(0);
+  });
+
+  describe("round-the-clock", () => {
+    const night = hardestSemester({ windows: "round-the-clock", attendees: 40 });
+    const all = candidateStarts(night.timeWindows, night.durationMinutes);
+
+    it("comes close to the start cap, still within it", () => {
+      expect(all.length).toBeGreaterThan(17_000);
+      expect(all.length).toBeLessThanOrEqual(MAX_STARTS);
+    });
+
+    it("has events across local midnight and starts inside both daylight-saving change hours", () => {
+      const acrossMidnight = all.some((s) => localMinutes(s) > 1440 - 90);
+      expect(acrossMidnight).toBe(true);
+      // 25 October 2026: 03:00–04:00 local happens twice (00:00–02:00 Z); 28 March 2027: it is skipped at 01:00 Z.
+      expect(all.some((s) => s >= toMs("2026-10-25T00:00:00Z") && s < toMs("2026-10-25T01:00:00Z"))).toBe(true);
+      expect(all.some((s) => s >= toMs("2026-10-25T01:00:00Z") && s < toMs("2026-10-25T02:00:00Z"))).toBe(true);
+      expect(all).toContain(toMs("2027-03-28T01:00:00Z"));
+    });
   });
 
   const classes = input.curricula.flatMap((c) => c.classes);

@@ -229,7 +229,8 @@ describe("match, cases found by the test audit", () => {
   });
 
   it.each([
-    // Day keys are local midnights in UTC, a day before the local date at 21:00Z or 22:00Z.
+    // Filtered by a day's start: the tool's days start at local midnight in UTC (21:00Z or 22:00Z the
+    // day before), the CSV's at UTC midnight, and a long weekend CSV day on its Saturday (#65).
     ["three weekdays of week 6", (day: string) => day >= "2026-11-08" && day < "2026-11-11"],
     ["the first four Sundays, weekend sessions included", (day: string) => day < "2026-10-26" && new Date(Date.parse(day) + 3 * 3_600_000).getUTCDay() === 0],
     ["the last three days, across the spring change", (day: string) => day >= "2027-03-25"],

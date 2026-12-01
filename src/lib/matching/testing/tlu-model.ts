@@ -363,22 +363,47 @@ function timeWindows(kind: Scenario["windows"]): TimeWindows {
       .map((d) => ({ ...span(d.start, d.end), ranges: [span(tallinn(d.date, 480), tallinn(d.date, 1080))] }));
     return [{ source: "tool", start: days[0].start, end: days.at(-1)!.end, days }];
   }
+  if (kind === "round-the-clock") {
+    // Whole local days, through both daylight-saving nights: ranges touch at every midnight, so the
+    // free time is one span and events cross midnight (#31 Decisions: "Join overlapping days", #65).
+    // The first local day begins on Sunday evening in UTC, a week before the search's 26 weeks
+    // (counted in UTC weeks), so its range starts at Monday 00:00 UTC.
+    const monday = Date.parse(`${SEMESTER_START}T00:00:00Z`);
+    const days = all.map((d) => ({ ...span(d.start, d.end), ranges: [span(Math.max(d.start, monday), d.end)] }));
+    return [{ source: "tool", start: days[0].start, end: days.at(-1)!.end, days }];
+  }
   const tool = all.map((d) => ({ ...span(d.start, d.end), ranges: [span(tallinn(d.date, 420), tallinn(d.date, 1320))] }));
+  // The CSV writes its days at UTC midnight, so they overlap the tool's Tallinn days without being
+  // one of them (#31 Decisions: "Any interval"); Thursday night touches Friday at UTC midnight, and a
+  // weekend is one long "day" (#65).
+  const utcDay = (date: string, days = 1) => span(Date.parse(`${date}T00:00:00Z`), Date.parse(`${addDays(date, days)}T00:00:00Z`));
+  const hourUtc = (date: string, from: number, to: number) => span(Date.parse(`${date}T00:00:00Z`) + from * 3_600_000, Date.parse(`${date}T00:00:00Z`) + to * 3_600_000);
   const csv = all
-    .filter((d) => weekday(d.date) < 5)
-    .map((d) => ({
-      ...span(d.start, d.end),
-      ranges: [
-        span(tallinn(d.date, 450), tallinn(d.date, 600)),
-        { ...span(tallinn(d.date, 1020), tallinn(d.date, 1320)), slots: [span(tallinn(d.date, 1025), tallinn(d.date, 1115))] },
-      ],
-    }));
-  const period = (source: "tool" | "csv", days: typeof tool) => ({ source, start: days[0].start, end: days.at(-1)!.end, days });
+    .filter((d) => weekday(d.date) < 5 || weekday(d.date) === 5)
+    .map((d) => {
+      if (weekday(d.date) === 5) return { ...utcDay(d.date, 2), ranges: [hourUtc(d.date, 8, 12), hourUtc(addDays(d.date, 1), 8, 12)] };
+      const night = weekday(d.date) === 3 ? [hourUtc(d.date, 22, 24)] : weekday(d.date) === 4 ? [hourUtc(d.date, 0, 1)] : [];
+      return {
+        ...utcDay(d.date),
+        ranges: [
+          span(tallinn(d.date, 450), tallinn(d.date, 600)),
+          { ...span(tallinn(d.date, 1020), tallinn(d.date, 1320)), slots: [span(tallinn(d.date, 1025), tallinn(d.date, 1115))] },
+          ...night,
+        ],
+      };
+    })
+    .filter((d) => d.end <= tool.at(-1)!.end);
+  const period = (source: "tool" | "csv", days: typeof tool) => ({
+    source,
+    start: days.reduce((min, d) => (d.start < min ? d.start : min), days[0].start),
+    end: days.reduce((max, d) => (d.end > max ? d.end : max), days[0].end),
+    days,
+  });
   return [period("tool", tool), period("csv", csv)];
 }
 
 export type Scenario = {
-  windows: "everything" | "teaching-weekdays";
+  windows: "everything" | "teaching-weekdays" | "round-the-clock";
   attendees: number | null;
   grid?: keyof typeof GRIDS;
   /** Also a break in the week after the October daylight-saving change, as in the real autumn semester (#21). */
