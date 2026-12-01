@@ -41,7 +41,7 @@ Raised here; to be added to the issues named in the Owner column with the fronte
 | # | Question | Working assumption | Owner |
 |---|---|---|---|
 | UI-1 | ASIO groups are per study year (`IFIFB-1`, `IFIFB-2`). The data model's curriculum item has no year. Where is the year stored? | Decided in #32: one item is one ASIO group (a curriculum in one study year); `asio_id` holds its code, e.g. `IFIFB-1`, and the UI requires it | Database, backend (#28, #30) |
-| UI-2 | Can the UI know the next-semester start date S before the search runs, to warn while the user picks days? | The backend returns the UTC instant of local midnight on S; until then a constant, `PLACEHOLDER(#20)` | Backend (#20) |
+| UI-2 | Can the UI know the next-semester start date S before the search runs, to warn while the user picks days? | **Answered (#20):** GET /api/semester returns the UTC instant of local midnight on S, the first day that gets the warning: an admin-set date (#82) or the 2-month rule | Backend (#20) |
 | UI-3 | Does the search run asynchronously, and how does the UI follow it (polling `searches.status`, Realtime, or one long request)? | Polling every 2 s, giving up after 2 minutes | Backend (#23) |
 | UI-4 | The data model has an optional `course` per unsuitable group (5.5). Will the matching fill it? Frame 07 shows the course name. | `course` per unsuitable group, as in 5.5 | Backend (#22, #23) |
 | UI-5 | CSV times in UTC (data model Q2) are hard to write by hand. Could the CSV use local time? | UTC as in the data model; the help text shows the conversion | Backend (#31) |
