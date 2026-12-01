@@ -156,3 +156,19 @@ describe("prepareCourseQuery", () => {
     expect(prepareCourseQuery(raw)).toEqual(query);
   });
 });
+
+describe("database limits (data model 5.2)", () => {
+  const code = (n: number) => `D${"X".repeat(n - 1)}`;
+  const text = (n: number) => "a".repeat(n);
+
+  it("keeps a code of 64 characters and leaves out one of 65", () => {
+    expect(parseCatalogueTab(tab(row(code(64), "Demo"), row(code(65), "Demo")), "x").map((g) => g.code)).toEqual([code(64)]);
+    expect(parseCourseSearch(search(course(code(64), "Demo"), course(code(65), "Demo"))).map((c) => c.code)).toEqual([code(64)]);
+  });
+
+  it("keeps a name of 200 characters and shortens one of 201", () => {
+    expect(parseCatalogueTab(tab(row("DEMO1", text(200))), "x")[0].programme).toBe(text(200));
+    expect(parseCatalogueTab(tab(row("DEMO2", text(201))), "x")[0]).toMatchObject({ name: text(200), programme: text(200) });
+    expect(parseCourseSearch(search(course("DEM1.DT", text(201))))[0].name).toBe(text(200));
+  });
+});

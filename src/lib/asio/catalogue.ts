@@ -79,6 +79,11 @@ export function decodeEntities(text: string): string {
 const STUDY_YEAR = /\s*\d+\.\s*õ\.\s*-\s*a\.?\s*$/;
 const SPECIALISATION = /^(.*\S)\s*\(([^()]+)\)$/;
 
+/** The database's limits for a saved curriculum (data model 5.2): a longer code is left out, a longer text shortened. */
+export const LIMITS = { code: 64, text: 200 };
+const fit = (text: string) => ([...text].length > LIMITS.text ? [...text].slice(0, LIMITS.text).join("").trimEnd() : text);
+const fitsCode = (code: string) => [...code].length <= LIMITS.code;
+
 /**
  * Every group of one degree-level tab, each once, in page order: every group
  * ASIO lists there, parents and cross-programme groups included (#48 Decisions:
@@ -89,17 +94,17 @@ export function parseCatalogueTab(html: string, degreeLevel: string): CatalogueG
   const groups = new Map<string, CatalogueGroup>();
   for (const [, rawCode, title] of html.matchAll(ROW)) {
     const code = rawCode.trim();
-    if (!code || groups.has(code)) continue;
+    if (!code || groups.has(code) || !fitsCode(code)) continue;
     const decoded = decodeEntities(title);
     const name = (decoded.startsWith(`${code} `) ? decoded.slice(code.length + 1) : decoded).trim() || code;
     const withoutYear = name.replace(STUDY_YEAR, "").trim() || name;
     const special = SPECIALISATION.exec(withoutYear);
     groups.set(code, {
       code,
-      name,
+      name: fit(name),
       programmeCode: code.replace(/-\d+$/, "").replace(/_.*$/, "") || code,
-      programme: special ? special[1] : withoutYear,
-      ...(special ? { specialisation: special[2].trim() } : {}),
+      programme: fit(special ? special[1] : withoutYear),
+      ...(special ? { specialisation: fit(special[2].trim()) } : {}),
       degreeLevel,
     });
   }
@@ -118,7 +123,7 @@ export function parseCourseSearch(html: string): { code: string; name: string }[
   const courses = new Map<string, { code: string; name: string }>();
   for (const [, , code, name] of html.matchAll(COURSE)) {
     const c = code.trim();
-    if (c && !courses.has(c)) courses.set(c, { code: c, name: decodeEntities(name).replace(/\s+/g, " ").trim() || c });
+    if (c && fitsCode(c) && !courses.has(c)) courses.set(c, { code: c, name: fit(decodeEntities(name).replace(/\s+/g, " ").trim() || c) });
   }
   if ((html.match(/ckurssi=/g) ?? []).length !== [...html.matchAll(COURSE)].length) {
     throw new AsioError("layout", "Unexpected ASIO page: a course could not be read");

@@ -192,7 +192,7 @@ export function createStubBackend(): Backend {
       list: async () => structuredClone(DEMO_CURRICULA),
       // PLACEHOLDER(#48): searches the made-up courses, not ASIO.
       async searchCourses(query) {
-        const q = query.replace(/s+/g, " ").trim().toLocaleLowerCase("et");
+        const q = query.replace(/\s+/g, " ").trim().toLocaleLowerCase("et");
         if ([...q].length < 3) return [];
         const found = new Map<string, Course>();
         for (const course of DEMO_CURRICULA.flatMap((group) => group.courses)) {
