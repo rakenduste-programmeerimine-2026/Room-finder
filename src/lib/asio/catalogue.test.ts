@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
-import { DEGREE_TABS, catalogueTabUrl, courseSearchUrl, decodeEntities, encodeCp1252, loadCatalogue, prepareCourseQuery, parseCatalogueTab, parseCourseSearch, type DegreeTab } from "./catalogue";
+import { DEGREE_TABS, catalogueTabUrl, courseSearchUrl, catalogueEdition, decodeEntities, encodeCp1252, loadCatalogue, prepareCourseQuery, parseCatalogueTab, parseCourseSearch, type DegreeTab } from "./catalogue";
 
 /** A catalogue row as ASIO writes it (synthetic codes and names). */
 const row = (code: string, name: string) =>
@@ -170,5 +170,21 @@ describe("database limits (data model 5.2)", () => {
     expect(parseCatalogueTab(tab(row("DEMO1", text(200))), "x")[0].programme).toBe(text(200));
     expect(parseCatalogueTab(tab(row("DEMO2", text(201))), "x")[0]).toMatchObject({ name: text(200), programme: text(200) });
     expect(parseCourseSearch(search(course("DEM1.DT", text(201))))[0].name).toBe(text(200));
+  });
+});
+
+describe("catalogueEdition", () => {
+  it.each([
+    // the Tallinn month decides, not the UTC one; the week is the one of the month's first day
+    ["2026-11-30T21:59:59Z", "2026-11", "2026-10-26"], // 1 November 2026 is a Sunday
+    ["2026-11-30T22:00:00Z", "2026-12", "2026-11-30"], // 1 December 00:00 in Tallinn (UTC+2)
+    ["2026-12-15T12:00:00Z", "2026-12", "2026-11-30"], // the same catalogue all month
+    ["2027-01-31T21:59:59Z", "2027-01", "2026-12-28"],
+    ["2027-01-31T22:00:00Z", "2027-02", "2027-02-01"], // the spring semester starts: a new catalogue
+    ["2027-08-31T20:59:59Z", "2027-08", "2027-07-26"],
+    ["2027-08-31T21:00:00Z", "2027-09", "2027-08-30"], // the autumn semester (UTC+3)
+    ["2026-12-31T22:00:00Z", "2027-01", "2026-12-28"], // the year edge
+  ])("%s reads the catalogue of %s, asking ASIO for the week of %s", (instant, month, monday) => {
+    expect(catalogueEdition(instant)).toEqual({ month, monday });
   });
 });

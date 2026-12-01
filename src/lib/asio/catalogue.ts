@@ -3,6 +3,7 @@
  * "Õppetöö ja üritused" and ASIO's course search. Pure: URLs and parsing only.
  */
 import { ASIO_BASE } from "./http";
+import { asioWeeksCovering, tallinnDateOf, tallinnToUtc } from "./tallinn";
 import { AsioError } from "./types";
 
 /** The degree-level tabs (`jagu`) and ASIO's own labels for them (seen 2026-12-01). */
@@ -131,6 +132,8 @@ export function parseCourseSearch(html: string): { code: string; name: string }[
   return [...courses.values()];
 }
 
+const toInstant = (ms: number) => new Date(ms).toISOString().slice(0, 19) + "Z";
+
 /** "2026-11-30" → "261130". */
 export const yymmdd = (date: string) => date.slice(2).replaceAll("-", "");
 
@@ -170,4 +173,23 @@ export function prepareCourseQuery(raw: string): CourseQuery {
   const key = text.toLocaleLowerCase("et");
   const encoded = encodeCp1252(key);
   return encoded === null ? { ok: false, reason: "unsupported" } : { ok: true, key, encoded };
+}
+
+/**
+ * Which catalogue a read gets, following the room list's rules (#54 Decisions: "beginning of
+ * semester, once a month with the option to request a refresh in the frontend once a day",
+ * "Lazy, no scheduler"): one per Tallinn calendar month, read on the first request of the month.
+ * Both semester starts (1 September, 1 February) begin a month, so a semester always starts with a
+ * fresh catalogue. `monday` is the Tallinn week ASIO is asked for: the week of the month's first
+ * day, so the month alone keys the cache.
+ */
+export function catalogueEdition(instant: string): { month: string; monday: string } {
+  const month = tallinnDateOf(instant).slice(0, 7);
+  return { month, monday: mondayOfMonth(month) };
+}
+
+/** The Monday of the Tallinn week that has the month's first day ("2026-12" → "2026-11-30"). */
+export function mondayOfMonth(month: string): string {
+  const firstDay = tallinnToUtc(`${month}-01`, 0)!;
+  return asioWeeksCovering(firstDay, toInstant(Date.parse(firstDay) + 1_000))[0];
 }

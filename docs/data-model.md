@@ -13,7 +13,7 @@ The database stores four things:
 | `saved_groups` | A user's saved, named and ranked groups: room groups (1.1) and curriculum and course groups (1.3). | The owner (`auth.uid()`). |
 | `searches` | One search: a snapshot of every input (rooms, complexity weights, event type, nested time windows, curricula, CSV file name) and its status and result. | The owner creates it; the server code writes the status and the result. |
 
-Lists, rankings and the nested time intervals are `jsonb` inside these rows. Data that changes often in ASIO (room bookings, class times) and the curriculum and course catalogue are not stored in the database; the scraper reads them live and caches the parsed pages in Vercel's Runtime Cache, outside the database: bookings for 2 hours (#16; decided in #21, PR #56); the catalogue's degree-level tabs daily (dropped after 7 days) and each course search for a day (#48 Unconfirmed decisions).
+Lists, rankings and the nested time intervals are `jsonb` inside these rows. Data that changes often in ASIO (room bookings, class times) and the curriculum and course catalogue are not stored in the database; the scraper reads them live and caches the parsed pages in Vercel's Runtime Cache, outside the database: bookings for 2 hours (#16; decided in #21, PR #56); the catalogue once per Tallinn calendar month, so also at each semester start, read lazily on the month's first request and renewed by the room list's once-a-day manual refresh (#48, following #54's rules), and each course search for a day (#48 Unconfirmed decisions).
 
 ## 2. Requirements coverage
 
