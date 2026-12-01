@@ -35,7 +35,7 @@ Source: the team task description (backend role), quoted in issue #6 and in the 
 | 1.1 | Link to an existing event type (e.g. meeting) or add a new type for next time | `searches.event_type` (free text, trimmed); a new type exists once a search uses it. `rooms.event_types` links rooms to types (**Unconfirmed**). |
 | 1.1 | Event types ordered by popularity in the UI | Function `event_type_popularity()` returns only `(event_type, use_count)`: the types in `rooms.event_types`, types used by at least 2 different users, and the caller's own types; `use_count` counts all users' searches (section 4.4). |
 | 1.2 | Time tool: several days, several ranges per day | `searches.time_windows`: period → day → range → slot (section 5.4). |
-| 1.2 | Warning when the request concerns next semester's classes | Not in the database: the semester start date is a code constant or environment variable, `PLACEHOLDER(#20)`, or the backend reads it from ASIO (open question). The warning is shown by the frontend; the backend may also return it in `searches.result.warnings`. |
+| 1.2 | Warning when the request concerns next semester's classes | The warning applies from an admin-set date, stored by #82 (`PLACEHOLDER(#82)`), or else from the start of the first semester (1 Feb or 1 Sep, Tallinn midnight) that is not yet safe; a semester is safe from 2 months before it starts (#20). One source: `src/lib/semester/`, read by the UI through GET /api/semester. The backend also returns it in `searches.result.warnings`. |
 | 1.3 | Optionally choose curricula and courses (structure as in ASIO) | `searches.curricula` (snapshot of the choice, ranked). The catalogue itself is read live from ASIO (**Unconfirmed**, open question). |
 | 1.3 | Choose an earlier group, change it, save under a new name | `saved_groups` with `kind = 'curriculum'`; "save under a new name" inserts a new row. Unique name per owner and kind. |
 | 1.3 | Rank curricula | Array order in `saved_groups.items` and `searches.curricula`. |
@@ -394,7 +394,7 @@ The database only checks that `result` is a JSON object; its content belongs to 
 | `searches.status`, `result`, `error` | The backend with the service role, after the scraper and the solver run (decided in #23, not merged yet): `error` holds a short Estonian message (#23 Decisions: "Estonian text"), and a search still running 300 s after it started is shown as failed ("Tighten + stuck rule"). **Unconfirmed** (#23): the atomic claim, and that the 300 s count from the last change and cover pending searches too. The server-only client exists (`createAdminClient()`, #57), and `searches.started_at` (#57) now records the real start, which a rename no longer resets; the backend's stuck rule still counts from `updated_at` until it switches to `coalesce(started_at, created_at)` (follow-up for the role that owns it). |
 | Bookings and class times | ASIO, read live by the scraper; not stored in the database. Cached across searches per (resource, Tallinn week) for 2 hours in Vercel's Runtime Cache (decided in #16: "use caching"; #21: "Vercel remote cache", 2 hours; PR #56). |
 | Curriculum and course catalogue | ASIO, read live by the scraper (**Unconfirmed**); only the user's choices are stored. |
-| Default complexity weights, semester start | Code constants or environment variables: weights in `src/lib/matching/types.ts` (#22), semester start `PLACEHOLDER(#20)`. |
+| Default complexity weights, semester start | Weights: code constants in `src/lib/matching/types.ts` (#22). Semester: the fallback rule in `src/lib/semester/` and an admin-set date in the database (#20, #82). |
 
 ## 8. Time rules
 
@@ -411,7 +411,7 @@ The database only checks that `result` is a JSON object; its content belongs to 
 | Q2 | CSV columns | One row = one range: `date,start,end` in UTC ISO 8601 (issue #6); optional fourth/fifth columns `slot_start,slot_end`. The backend groups rows into periods and days. | Backend |
 | Q3 | Default complexity weights and meaning | 1 = no penalty, 0 = excluded (#22); values in 5.3; one weight per class per search, no per-room override. | Backend |
 | Q4 | Are `rooms.event_types` needed? | Yes, to link a room to suitable event types and to seed the popularity list; can be dropped if unused. | Backend |
-| Q5 | Source of semester dates for the next-semester warning | Code constant or environment variable `PLACEHOLDER(#20)`, or read from ASIO. Not a table. Today there are three placeholder copies (#23, the UI stub, #54); #20 gives one source. | Backend |
+| Q5 | Source of semester dates for the next-semester warning | **Answered (#20):** "Admin sets a date", with a fallback ("no warn untill 2 months before"). ~~Code constant or environment variable, or read from ASIO. Not a table.~~ The admin's date needs one stored setting (#82); the rule is in `src/lib/semester/`. The copies in #23 and #54 switch to it after #20 is merged. | Backend |
 | Q6 | Source of the curriculum and course list | Read live from ASIO by the scraper (#48); the database stores only the user's choices. A curriculum item is one ASIO study-year group (#32). | Backend |
 | Q7 | History of results | Searches stay until the owner deletes them; no automatic clean-up. | Team |
 | Q8 | Event length and attendee count | New columns `duration_minutes` (required) and `attendees` (optional); not in the task text but needed by the solver and the capacity data. | Backend |
@@ -431,7 +431,7 @@ Reported, not silently overridden (Standing rule 1):
 | About 10–12 tables (risk in #6) | 4 tables, lists in `jsonb` and arrays | Lecturer's guidance on table count; the user's instruction. The fourth, `room_sync_state` (#53), holds the atomic sync-attempt claim that the other three cannot (4.6). |
 | Weight per complexity class, overridable per room in a group (#6, #8) | One weight per class, per search | The task ties the weight to the complexity class; the per-room override is not in the task text. |
 | Room ↔ event type N:M, popularity counter (#6, #7) | `rooms.event_types text[]` and a computed popularity function | Same relation without extra tables; no counter that can drift. |
-| Next-semester dates in a configuration table (#6, #12) | Code constant / environment variable / ASIO | Not user data; no table needed. |
+| Next-semester dates in a configuration table (#6, #12) | A fallback rule in code plus one admin-set date (#20, #82) | Not user data; only the admin's date is stored. |
 | Curriculum and course catalogue tables (#28) | Not stored; live from ASIO | Working assumption Q6. |
 | CSV storage bucket (#29) | Not needed; the raw file is not kept | Working assumption in 1.4. |
 | Levels search → day → range → slot (#6, #9) | period → day → range → slot | See Q1. |
