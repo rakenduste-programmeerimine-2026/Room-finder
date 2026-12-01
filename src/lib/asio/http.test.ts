@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
-import { HTTP_DEFAULTS, createPageFetcher, decodeWindows1252, retryAfterMs, roomListUrl, weekUrl } from "./http";
+import { HTTP_DEFAULTS, createPageFetcher, decodeWindows1252, retryAfterMs, roomClassUrl, roomListUrl, weekUrl } from "./http";
 
 const page = (body: Uint8Array | string, init: ResponseInit = {}) =>
   new Response(typeof body === "string" ? body : new Uint8Array(body), init);
@@ -32,6 +32,7 @@ describe("weekUrl", () => {
 
   it("asks for all rooms", () => {
     expect(roomListUrl()).toContain("kt=tila&laji=%25%7C%7C%25");
+    expect(roomClassUrl("V%C4LIS")).toBe("https://asio.tlu.ee/asio/kalenterit2/index.php?kt=tila&laji=V%C4LIS%7C%7C%25&guest=intranet%2Ftu&lang=est");
   });
 });
 
