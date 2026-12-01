@@ -247,4 +247,23 @@ describe("room sync privileges", () => {
       await expect(db.query(sql), sql).rejects.toThrow("permission denied");
     }
   });
+
+  // #67 replaced apply_room_sync with "create or replace"; it must keep these.
+  it("runs the functions as their owner with an empty search_path", async () => {
+    await actAsAdmin(db);
+    const { rows } = await db.query<{ name: string; definer: boolean; config: string[] }>(
+      `select p.proname as name, p.prosecdef as definer, p.proconfig as config
+       from pg_proc p
+       where p.pronamespace = 'public'::regnamespace
+         and p.proname in ('apply_room_sync', 'claim_room_sync_attempt', 'get_room_sync_state')
+       order by 1`,
+    );
+    expect(rows).toEqual(
+      ["apply_room_sync", "claim_room_sync_attempt", "get_room_sync_state"].map((name) => ({
+        name,
+        definer: true,
+        config: ['search_path=""'],
+      })),
+    );
+  });
 });

@@ -11,15 +11,18 @@ const STUB_SQL = join(HERE, "supabase-stub.sql");
 export const USER_A = "00000000-0000-4000-8000-00000000000a";
 export const USER_B = "00000000-0000-4000-8000-00000000000b";
 
-/** Fresh in-memory Postgres with the Supabase stub and all migrations applied. */
-export async function createTestDb(): Promise<PGlite> {
+/**
+ * Fresh in-memory Postgres with the Supabase stub and all migrations applied,
+ * or only those whose file name sorts at or before `upTo` (to test old states).
+ */
+export async function createTestDb({ upTo }: { upTo?: string } = {}): Promise<PGlite> {
   const db = new PGlite();
 
   await db.exec(readFileSync(STUB_SQL, "utf8"));
 
   const migrations = existsSync(MIGRATIONS_DIR)
     ? readdirSync(MIGRATIONS_DIR)
-        .filter((f) => f.endsWith(".sql"))
+        .filter((f) => f.endsWith(".sql") && (upTo === undefined || f <= upTo))
         .sort()
     : [];
   for (const file of migrations) {
