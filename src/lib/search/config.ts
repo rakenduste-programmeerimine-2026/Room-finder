@@ -8,12 +8,6 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { Database } from "@/lib/supabase/database.types";
 import { SearchError } from "./search";
 
-/**
- * PLACEHOLDER(#20): when the next semester starts, for the warning. The same
- * date as the UI's stub (`src/app/_ports/stubs.ts`) until #20 gives one source.
- */
-export const NEXT_SEMESTER_START = "2027-01-31T22:00:00Z";
-
 /** CP-SAT over HTTP (#22); `SOLVER_URL` and `SOLVER_SECRET` are set in Vercel (#45, #57). */
 export function solverFromEnv(env: Record<string, string | undefined> = process.env): Solver {
   const url = env.SOLVER_URL;

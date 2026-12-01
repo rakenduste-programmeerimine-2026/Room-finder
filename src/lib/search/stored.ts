@@ -83,8 +83,8 @@ export function toRequest(row: SearchRow, rooms: RoomRow[]): LoadedSearch {
 
 /**
  * The stored result (data model 5.5). The next-semester warning is set when
- * any requested range reaches into the next semester (#23 Unconfirmed
- * decisions).
+ * any requested range ends after the cut-off (#20 Decisions: "Range ends after
+ * cut-off (Recommended)").
  */
 export function toStoredResult(loaded: LoadedSearch, result: MatchResult, nextSemesterStart: UtcInstant): StoredResult {
   const { request, curricula } = loaded;

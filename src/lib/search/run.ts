@@ -15,7 +15,7 @@ export type RunPorts = {
   asio: AsioPort;
   solver: Solver;
   store: SearchStore;
-  /** When the next semester starts (UTC), for the warning (#20). */
+  /** From when requested times get the next-semester warning (UTC, `src/lib/semester/`, #20). */
   nextSemesterStart: UtcInstant;
   /** Where the details of a failure go; never the user. */
   log?: (message: string, error: unknown) => void;

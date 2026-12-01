@@ -6,8 +6,9 @@
  */
 import { after, NextResponse } from "next/server";
 import { createAsioSearch } from "@/lib/asio";
-import { NEXT_SEMESTER_START, serviceClient, solverFromEnv } from "@/lib/search/config";
+import { serviceClient, solverFromEnv } from "@/lib/search/config";
 import { runSearch } from "@/lib/search/run";
+import { nextWarnFrom, unsetSafeUntil } from "@/lib/semester/warn-from";
 import { startRun } from "@/lib/search/start";
 import { createSupabaseSearchStore, loadPendingSearch } from "@/lib/search/store";
 import { createClient } from "@/lib/supabase/server";
@@ -27,6 +28,8 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
 
   if (answer.status === 202 && answer.run) {
     const { loaded, store } = answer.run;
+    // The same date the form shows (#20); PLACEHOLDER(#82): the admin's stored date.
+    const nextSemesterStart = await nextWarnFrom(unsetSafeUntil, new Date(startedAt).toISOString().slice(0, 19) + "Z");
     after(() =>
       runSearch(loaded, {
         // The deadlines count from the request's start ("Tighten + stuck rule").
@@ -34,7 +37,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
         // Built when first needed, so a missing setting fails the search with its message.
         solver: { solve: (problem) => solverFromEnv().solve(problem) },
         store,
-        nextSemesterStart: NEXT_SEMESTER_START,
+        nextSemesterStart,
       }),
     );
   }
