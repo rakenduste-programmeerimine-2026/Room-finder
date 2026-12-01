@@ -2,6 +2,8 @@
  * What a room-list sync changes in `rooms` (#54). Pure: no ASIO, no database.
  */
 import type { AsioRoom } from "@/lib/asio/types";
+import type { Complexity } from "@/lib/matching/types";
+import { DEFAULT_CLASS_RULES, ruleFor, type ClassRule } from "./classes";
 
 /** The synced part of a `rooms` row (#53); curated fields are never read or written here. */
 export type SyncedRoom = {
@@ -11,11 +13,22 @@ export type SyncedRoom = {
   capacity: number | null;
   restricted: boolean;
   active: boolean;
+  /** ASIO's room class (#68), or null when unknown. */
+  asioClass: string | null;
 };
 
 export type RoomSyncPlan = {
   /** Rows to insert or update by code, active, with their ASIO id (a row without one is adopted). */
-  upserts: { code: string; asioId: string; capacity: number | null; restricted: boolean }[];
+  upserts: {
+    code: string;
+    asioId: string;
+    capacity: number | null;
+    /** The room's own "*" or its class's (#68 Decisions: "Yes, class rule + admin override"). */
+    restricted: boolean;
+    asioClass: string | null;
+    /** The class's complexity; absent: not written (#68 Decisions: "Class default, per-room override wins"). */
+    complexity?: Complexity;
+  }[];
   /**
    * Rows ASIO still lists whose id ASIO now gives another code: they give the id
    * up and get their new one from the upserts. Apply these first of all.
@@ -28,7 +41,7 @@ export type RoomSyncPlan = {
    */
   deactivate: { code: string; clearAsioId: boolean }[];
   /** For the log and the user. */
-  counts: { added: number; updated: number; renamed: number; deactivated: number };
+  counts: { added: number; updated: number; renamed: number; deactivated: number; leftOut: number };
 };
 
 export class RoomSyncError extends Error {
@@ -44,7 +57,14 @@ export class RoomSyncError extends Error {
 /** Below this share of the active synced rooms, a fetched list is not trusted (#54 Unconfirmed decisions). */
 export const MIN_LIST_SHARE = 0.5;
 
-export function planRoomSync(current: SyncedRoom[], asio: AsioRoom[]): RoomSyncPlan {
+/**
+ * `rules`: what each ASIO room class sets (#68); a class that is not synced (VÄLIS: "Do not sync
+ * them") leaves its places out, so rows synced before turn inactive like any unlisted room.
+ */
+export function planRoomSync(current: SyncedRoom[], listed: AsioRoom[], rules: Record<string, ClassRule> = DEFAULT_CLASS_RULES): RoomSyncPlan {
+  const previousClass = new Map(current.map((room) => [room.code, room.asioClass]));
+  const classOf = (room: AsioRoom) => (room.asioClass !== undefined ? room.asioClass : (previousClass.get(room.code) ?? null));
+  const asio = listed.filter((room) => ruleFor(rules, classOf(room)).synced);
   const activeSynced = current.filter((room) => room.asioId !== null && room.active).length;
   if (asio.length < MIN_LIST_SHARE * activeSynced) {
     throw new RoomSyncError(
@@ -57,13 +77,22 @@ export function planRoomSync(current: SyncedRoom[], asio: AsioRoom[]): RoomSyncP
   const listedCode = new Map(asio.map((room) => [room.code, room.id]));
   const listedIds = new Set(asio.map((room) => room.id));
   const codeOfId = new Map(asio.map((room) => [room.id, room.code]));
-  const counts = { added: 0, updated: 0, renamed: 0, deactivated: 0 };
+  const counts = { added: 0, updated: 0, renamed: 0, deactivated: 0, leftOut: listed.length - asio.length };
 
   const upserts = asio.map((room) => {
     const existing = byCode.get(room.code);
     if (!existing) counts.added++;
     else counts.updated++;
-    return { code: room.code, asioId: room.id, capacity: room.capacity, restricted: room.restricted };
+    const asioClass = classOf(room);
+    const rule = ruleFor(rules, asioClass);
+    return {
+      code: room.code,
+      asioId: room.id,
+      capacity: room.capacity,
+      restricted: room.restricted || rule.restricted,
+      asioClass,
+      ...(rule.complexity ? { complexity: rule.complexity } : {}),
+    };
   });
 
   // A synced row whose code ASIO no longer lists turns inactive (#54: "Keep, mark inactive";

@@ -22,6 +22,9 @@ export function createSupabaseRoomStore(client: Client): RoomCatalogueStore {
         capacity: room.capacity,
         restricted: room.restricted,
         active: room.active,
+        // PLACEHOLDER(#69): `rooms.asio_class` does not exist yet, so every room's class reads as
+        // unknown, and `apply_room_sync()` does not store the class or the complexity yet.
+        asioClass: null,
       }));
     },
 

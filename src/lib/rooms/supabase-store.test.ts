@@ -20,13 +20,13 @@ describe("Supabase room store", () => {
       select: { data: [{ code: "A-046", asio_id: "17", capacity: null, restricted: true, active: true }], error: null },
     });
     expect(await createSupabaseRoomStore(client).syncedRooms()).toEqual([
-      { code: "A-046", asioId: "17", capacity: null, restricted: true, active: true },
+      { code: "A-046", asioId: "17", capacity: null, restricted: true, active: true, asioClass: null },
     ]);
   });
 
   it("applies a plan with apply_room_sync in one call", async () => {
     const { client, rpc } = fakeClient({});
-    const plan = { release: [], deactivate: [], upserts: [], counts: { added: 0, updated: 0, renamed: 0, deactivated: 0 } };
+    const plan = { release: [], deactivate: [], upserts: [], counts: { added: 0, updated: 0, renamed: 0, deactivated: 0, leftOut: 0 } };
     await createSupabaseRoomStore(client).apply(plan, "2026-12-01T10:00:00Z");
     expect(rpc).toHaveBeenCalledWith("apply_room_sync", { p_plan: plan, p_synced_at: "2026-12-01T10:00:00Z" });
   });
@@ -55,7 +55,7 @@ describe("Supabase room store", () => {
       syncedRooms: () => store.syncedRooms(),
       state: () => store.state(),
       claimAttempt: () => store.claimAttempt("2026-12-01T10:00:00Z", 0),
-      apply: () => store.apply({ release: [], deactivate: [], upserts: [], counts: { added: 0, updated: 0, renamed: 0, deactivated: 0 } }, "2026-12-01T10:00:00Z"),
+      apply: () => store.apply({ release: [], deactivate: [], upserts: [], counts: { added: 0, updated: 0, renamed: 0, deactivated: 0, leftOut: 0 } }, "2026-12-01T10:00:00Z"),
     }[method];
     await expect(call()).rejects.toThrow(/boom/);
   });

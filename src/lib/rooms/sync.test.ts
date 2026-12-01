@@ -63,7 +63,7 @@ describe("syncIfDue", () => {
   });
 
   it("changes nothing when ASIO's list is suspiciously short", async () => {
-    const store = createMemoryRoomStore(Array.from({ length: 6 }, (_, i) => ({ code: `DEMO-${i}`, asioId: String(i), capacity: 30, restricted: false, active: true })));
+    const store = createMemoryRoomStore(Array.from({ length: 6 }, (_, i) => ({ code: `DEMO-${i}`, asioId: String(i), capacity: 30, restricted: false, active: true, asioClass: null })));
     const short = { store, fetchRoomList: async () => list.slice(0, 2), now: () => "2026-11-29T10:00:00Z" };
     await expect(syncIfDue(short)).rejects.toMatchObject({ code: "list_too_short" });
     expect(store.rows().every((r) => r.active)).toBe(true);
