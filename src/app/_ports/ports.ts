@@ -10,7 +10,11 @@ import type { Interval, TimeWindows } from "@/app/_lib/time/time-windows";
 
 /** The next semester, for the warning in point 1.2 (#26, #20). */
 export interface Semester {
-  /** When the next semester begins: the UTC instant of local midnight on its first day. */
+  /**
+   * From when requested times get the next-semester warning: the UTC instant of
+   * local midnight on the first day at risk. Usually a semester start; an admin
+   * may set another day (#20).
+   */
   nextStart(): Promise<UtcInstant>;
 }
 
