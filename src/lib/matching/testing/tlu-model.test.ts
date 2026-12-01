@@ -66,13 +66,15 @@ describe("hardestSemester", () => {
     expect(problem.pairRoom.length).toBeLessThanOrEqual(COMPLEXITIES.length * s.length);
   });
 
-  it("has CSV days that are not the tool's days, a pair touching at UTC midnight, and long weekend days (#65)", () => {
+  it("has CSV days equal to the tool's and others that are not, a pair touching at UTC midnight, and long weekend days (#65)", () => {
     const [tool, csv] = input.timeWindows;
     const toolDays = new Set(tool.days.map((d) => `${d.start}/${d.end}`));
+    expect(csv.days.some((d) => toolDays.has(`${d.start}/${d.end}`))).toBe(true);
     expect(csv.days.some((d) => !toolDays.has(`${d.start}/${d.end}`))).toBe(true);
     expect(csv.days.some((d) => toMs(d.end) - toMs(d.start) > 25 * 3_600_000)).toBe(true);
     // A start whose event runs over UTC midnight, from Thursday's 22–24 Z into Friday's 00–01 Z.
-    const crossing = starts.filter((s) => new Date(s).getUTCDate() !== new Date(s + 90 * 60_000 - 1).getUTCDate());
+    const duration = input.durationMinutes * 60_000;
+    const crossing = starts.filter((s) => new Date(s).getUTCDate() !== new Date(s + duration - 1).getUTCDate());
     expect(crossing.length).toBeGreaterThan(0);
   });
 
@@ -80,13 +82,24 @@ describe("hardestSemester", () => {
     const night = hardestSemester({ windows: "round-the-clock", attendees: 40 });
     const all = candidateStarts(night.timeWindows, night.durationMinutes);
 
+    it("has bookings and classes across local midnight, which starts across midnight run into", () => {
+      const acrossMidnight = (i: { start: string; end: string }) => localMinutes(toMs(i.start)) > localMinutes(toMs(i.end) - 1);
+      const lateBusy = night.rooms.flatMap((room) => room.busy).filter(acrossMidnight);
+      const lateClasses = night.curricula.flatMap((c) => c.classes).filter(acrossMidnight);
+      expect(lateBusy.length).toBeGreaterThan(100);
+      expect(lateClasses.length).toBeGreaterThan(10);
+      // Some start whose event crosses midnight overlaps a late class, so its clash cost is not zero.
+      const late = all.filter((s) => localMinutes(s) > 1440 - night.durationMinutes);
+      expect(late.some((s) => lateClasses.some((c) => toMs(c.start) < s + night.durationMinutes * 60_000 && s < toMs(c.end)))).toBe(true);
+    });
+
     it("comes close to the start cap, still within it", () => {
       expect(all.length).toBeGreaterThan(17_000);
       expect(all.length).toBeLessThanOrEqual(MAX_STARTS);
     });
 
     it("has events across local midnight and starts inside both daylight-saving change hours", () => {
-      const acrossMidnight = all.some((s) => localMinutes(s) > 1440 - 90);
+      const acrossMidnight = all.some((s) => localMinutes(s) > 1440 - night.durationMinutes);
       expect(acrossMidnight).toBe(true);
       // 25 October 2026: 03:00–04:00 local happens twice (00:00–02:00 Z); 28 March 2027: it is skipped at 01:00 Z.
       expect(all.some((s) => s >= toMs("2026-10-25T00:00:00Z") && s < toMs("2026-10-25T01:00:00Z"))).toBe(true);

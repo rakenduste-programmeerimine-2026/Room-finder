@@ -373,24 +373,24 @@ function timeWindows(kind: Scenario["windows"]): TimeWindows {
     return [{ source: "tool", start: days[0].start, end: days.at(-1)!.end, days }];
   }
   const tool = all.map((d) => ({ ...span(d.start, d.end), ranges: [span(tallinn(d.date, 420), tallinn(d.date, 1320))] }));
-  // The CSV writes its days at UTC midnight, so they overlap the tool's Tallinn days without being
-  // one of them (#31 Decisions: "Any interval"); Thursday night touches Friday at UTC midnight, and a
-  // weekend is one long "day" (#65).
+  // A nested CSV may write its days at UTC midnight, overlapping the tool's Tallinn days without
+  // being one of them (#31 Decisions: "Any interval"); Thursday night touches Friday at UTC midnight,
+  // and a weekend is one long "day" (#65).
   const utcDay = (date: string, days = 1) => span(Date.parse(`${date}T00:00:00Z`), Date.parse(`${addDays(date, days)}T00:00:00Z`));
   const hourUtc = (date: string, from: number, to: number) => span(Date.parse(`${date}T00:00:00Z`) + from * 3_600_000, Date.parse(`${date}T00:00:00Z`) + to * 3_600_000);
+  // In even weeks the CSV's days are the tool's Tallinn days, as the date,start,end format writes
+  // them (the common case); in odd weeks they are UTC days, with the night pair and a weekend day.
   const csv = all
-    .filter((d) => weekday(d.date) < 5 || weekday(d.date) === 5)
-    .map((d) => {
-      if (weekday(d.date) === 5) return { ...utcDay(d.date, 2), ranges: [hourUtc(d.date, 8, 12), hourUtc(addDays(d.date, 1), 8, 12)] };
+    .flatMap((d, i) => {
+      const dayRanges = [
+        span(tallinn(d.date, 450), tallinn(d.date, 600)),
+        { ...span(tallinn(d.date, 1020), tallinn(d.date, 1320)), slots: [span(tallinn(d.date, 1025), tallinn(d.date, 1115))] },
+      ];
+      if (Math.floor(i / 7) % 2 === 0) return weekday(d.date) < 5 ? [{ ...span(d.start, d.end), ranges: dayRanges }] : [];
+      if (weekday(d.date) === 5) return [{ ...utcDay(d.date, 2), ranges: [hourUtc(d.date, 8, 12), hourUtc(addDays(d.date, 1), 8, 12)] }];
+      if (weekday(d.date) === 6) return [];
       const night = weekday(d.date) === 3 ? [hourUtc(d.date, 22, 24)] : weekday(d.date) === 4 ? [hourUtc(d.date, 0, 1)] : [];
-      return {
-        ...utcDay(d.date),
-        ranges: [
-          span(tallinn(d.date, 450), tallinn(d.date, 600)),
-          { ...span(tallinn(d.date, 1020), tallinn(d.date, 1320)), slots: [span(tallinn(d.date, 1025), tallinn(d.date, 1115))] },
-          ...night,
-        ],
-      };
+      return [{ ...utcDay(d.date), ranges: [...dayRanges, ...night] }];
     })
     .filter((d) => d.end <= tool.at(-1)!.end);
   const period = (source: "tool" | "csv", days: typeof tool) => ({
@@ -412,6 +412,33 @@ export type Scenario = {
   springBreak?: boolean;
 };
 
+/**
+ * Nights in use, for the round-the-clock scenario only (#65), so the free night is not uniform and
+ * starts across midnight meet bookings and classes. [UNDERSTANDING] ASIO has not shown overnight
+ * bookings yet (#21 samples end by 22:00); these are assumptions. A separate random stream keeps the
+ * other scenarios' data unchanged.
+ */
+function nightUse(seed: number, rooms: MatchRoom[], curricula: MatchCurriculum[]): void {
+  const r = random(seed + 1);
+  const night = (date: string, from: number, to: number) => span(tallinn(date, from), to <= 1440 ? tallinn(date, to) : tallinn(addDays(date, 1), to - 1440));
+  const dates = Array.from({ length: SEMESTER_WEEKS * 7 }, (_, i) => addDays(SEMESTER_START, i));
+  for (const room of rooms) {
+    const hall = room.complexity === "university_permission";
+    for (const date of dates) {
+      // Evening events running past midnight, and now and then a whole night (a hall's overnight event).
+      if (r.next() < (hall ? 0.3 : 0.06)) room.busy.push(night(date, r.pick([1200, 1260, 1320]), r.pick([1470, 1500, 1530, 1560])));
+      if (r.next() < (hall ? 0.05 : 0.01)) room.busy.push(night(date, 1320, 1440 + 480));
+    }
+  }
+  curricula.forEach((curriculum, g) => {
+    if (g % 7 !== 0) return;
+    // Evening and sessional groups with late classes, some past midnight.
+    for (const date of dates) {
+      if (weekday(date) < 5 && r.next() < 0.3) curriculum.classes.push(night(date, r.pick([1260, 1290, 1320]), r.pick([1410, 1440, 1470])));
+    }
+  });
+}
+
 /** The hardest realistic search; deterministic for a seed. */
 export function hardestSemester(
   scenario: Scenario = { windows: "everything", attendees: 40 },
@@ -424,7 +451,7 @@ export function hardestSemester(
     ...(scenario.autumnBreak ? [AUTUMN_BREAK] : []),
     ...(scenario.springBreak ? [SPRING_BREAK] : []),
   ]);
-  return {
+  const input: MatchInput = {
     durationMinutes: 90,
     attendees: scenario.attendees,
     // The organiser lowers the permission classes a little, but keeps all of them usable.
@@ -436,4 +463,6 @@ export function hardestSemester(
     })),
     curricula: curricula(r, grid, breaks),
   };
+  if (scenario.windows === "round-the-clock") nightUse(seed, input.rooms, input.curricula);
+  return input;
 }
