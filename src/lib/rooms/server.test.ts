@@ -1,8 +1,13 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AsioRoom } from "@/lib/asio/types";
 import { createMemoryRoomStore } from "./memory-store";
-import { NotConfiguredError, handleRefresh, roomStore, syncRoomsIfDueAfter } from "./server";
+
+// "server-only" throws outside a React Server environment; Vitest is neither.
+vi.mock("server-only", () => ({}));
+const { NotConfiguredError, handleRefresh, roomStore, syncRoomsIfDueAfter } = await import("./server");
+
+afterEach(() => vi.unstubAllEnvs());
 
 const list: AsioRoom[] = [{ id: "1", code: "DEMO-1", capacity: 30, restricted: false }];
 const at = () => "2026-11-29T10:00:00Z";
@@ -20,7 +25,7 @@ describe("handleRefresh", () => {
 
   it.each([
     ["no session", { userId: async () => null }, "Seanss puudub. Laadi leht uuesti."],
-    ["no store yet (#53)", { store: roomStore }, "Ruumide nimekirja uuendamine ei ole veel seadistatud."],
+    ["no secret key in the server environment (#57)", { store: () => { vi.stubEnv("SUPABASE_SECRET_KEY", ""); return roomStore(); } }, "Ruumide nimekirja uuendamine ei ole veel seadistatud."],
     [
       "ASIO down",
       { fetchRoomList: async (): Promise<AsioRoom[]> => { throw new Error("down"); } },
@@ -51,5 +56,19 @@ describe("syncRoomsIfDueAfter", () => {
     expect(tasks).toHaveLength(1);
     await expect(tasks[0]()).resolves.toBeUndefined();
     expect(log).not.toHaveBeenCalled();
+  });
+});
+
+describe("roomStore", () => {
+  it("builds the Supabase store from the server environment (#53, #57)", () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
+    vi.stubEnv("SUPABASE_SECRET_KEY", "sb_secret_test");
+    expect(roomStore()).toHaveProperty("claimAttempt");
+  });
+
+  it("is not configured without the secret key", () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
+    vi.stubEnv("SUPABASE_SECRET_KEY", "");
+    expect(() => roomStore()).toThrow(NotConfiguredError);
   });
 });

@@ -4,7 +4,9 @@
 import { createPageFetcher, roomListUrl } from "@/lib/asio/http";
 import { parseRoomList } from "@/lib/asio/parse";
 import type { AsioRoom } from "@/lib/asio/types";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { RoomSyncError } from "./plan";
+import { createSupabaseRoomStore } from "./supabase-store";
 import { refreshRooms, syncIfDue, toUtcInstant, type RefreshAnswer, type RoomCatalogueStore, type SyncDeps } from "./sync";
 
 /** ASIO's room list, read fresh: never from the shared cache, so a refresh is never hours old. */
@@ -16,11 +18,15 @@ export async function fetchRoomListFresh(): Promise<AsioRoom[]> {
 export class NotConfiguredError extends Error {}
 
 /**
- * PLACEHOLDER(#53): the Supabase store needs #53's columns (ASIO id, restricted,
- * active, nullable capacity, the sync state) and #57's server client.
+ * The Supabase store on #53's columns, with #57's server client. Without
+ * `SUPABASE_SECRET_KEY` in the server environment the sync is not configured.
  */
 export function roomStore(): RoomCatalogueStore {
-  throw new NotConfiguredError("The room catalogue's sync columns do not exist yet (#53, #57)");
+  try {
+    return createSupabaseRoomStore(createAdminClient());
+  } catch (error) {
+    throw new NotConfiguredError(error instanceof Error ? error.message : String(error));
+  }
 }
 
 const now = () => toUtcInstant(Date.now());
