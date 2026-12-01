@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const session = { user: "u1" as string | null };
 const asio = { groups: vi.fn() };
+// Outside a Next.js request there is no request scope; the route only marks itself per-request.
+vi.mock("next/server", () => ({ connection: async () => {} }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({ auth: { getClaims: async () => ({ data: session.user ? { claims: { sub: session.user } } : null }) } }),
 }));

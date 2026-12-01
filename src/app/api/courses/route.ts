@@ -5,9 +5,11 @@
  */
 import { prepareCourseQuery } from "@/lib/asio/catalogue";
 import { searchCourses } from "@/lib/asio/catalogue-server";
+import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
 export async function GET(request: Request): Promise<Response> {
+  await connection(); // per request: it reads the session, so it is never prerendered at build time
   const supabase = await createClient();
   if (!(await supabase.auth.getClaims()).data?.claims?.sub) {
     return Response.json({ error: "Seanss puudub. Laadi leht uuesti." }, { status: 401 });

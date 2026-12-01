@@ -7,12 +7,14 @@
  */
 import type { AsioGroup } from "@/app/_ports/ports";
 import { catalogueGroups } from "@/lib/asio/catalogue-server";
+import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
 /** PLACEHOLDER(#73): until admins fill a table by code prefix. */
 const UNKNOWN = "teadmata";
 
 export async function GET(): Promise<Response> {
+  await connection(); // per request: it reads the session, so it is never prerendered at build time
   const supabase = await createClient();
   if (!(await supabase.auth.getClaims()).data?.claims?.sub) {
     return Response.json({ error: "Seanss puudub. Laadi leht uuesti." }, { status: 401 });

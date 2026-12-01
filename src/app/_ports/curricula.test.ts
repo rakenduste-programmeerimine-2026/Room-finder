@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { curriculaContract } from "./contracts/curricula.contract";
 import { createCurriculaAdapter } from "./curricula";
 
+// Outside a Next.js request there is no request scope; the route only marks itself per-request.
+vi.mock("next/server", () => ({ connection: async () => {} }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({ auth: { getClaims: async () => ({ data: { claims: { sub: "u1" } } }) } }),
 }));
