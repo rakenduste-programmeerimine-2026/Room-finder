@@ -45,6 +45,12 @@ describe("toRequest", () => {
     expect(request).toMatchObject({ durationMinutes: 60, attendees: 10, weights: { google_form: 0.9 }, curricula: [] });
   });
 
+  it("counts an unknown capacity as 0 until the organiser can give it (PLACEHOLDER #49)", () => {
+    const unknown: RoomRow[] = [{ code: "DEMO-101", capacity: null, complexity: "google_form" }];
+    const { request } = toRequest(row({ room_items: [{ room_code: "DEMO-101" }] }), unknown);
+    expect(request.rooms).toEqual([{ code: "DEMO-101", capacity: 0, complexity: "google_form" }]);
+  });
+
   it("accepts CSV times only (#23 Decisions: valid for point 1.2)", () => {
     expect(toRequest(row(), rooms).request.timeWindows[0].source).toBe("csv");
   });

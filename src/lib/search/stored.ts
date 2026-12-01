@@ -37,7 +37,8 @@ export type SearchRow = {
 };
 
 /** A row of `rooms` (data model 4.1). */
-export type RoomRow = { code: string; capacity: number; complexity: Complexity };
+/** A room as `rooms` stores it; `capacity` is null when ASIO does not give one (#64, #49). */
+export type RoomRow = { code: string; capacity: number | null; complexity: Complexity };
 
 export type LoadedSearch = { id: string; request: SearchRequest; curricula: StoredCurriculum[] };
 
@@ -66,7 +67,10 @@ export function toRequest(row: SearchRow, rooms: RoomRow[]): LoadedSearch {
       timeWindows: row.time_windows as TimeWindows,
       rooms: codes.map((code) => {
         const { capacity, complexity } = byCode.get(code)!;
-        return { code, capacity, complexity };
+        // PLACEHOLDER(#49): until the organiser can give an unknown capacity, it counts as 0, so the
+        // room is searched without an attendee count and left out with one (#49: a room is never
+        // assumed bigger than it may be).
+        return { code, capacity: capacity ?? 0, complexity };
       }),
       // A curriculum item is one ASIO study-year group (#32), read as it is (#23).
       curricula: curricula.map((c) => ({
