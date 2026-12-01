@@ -22,7 +22,7 @@ describe("createBackend", () => {
     const { createBackend } = await import("./backend");
     const { createStubBackend } = await import("./stubs");
     const [real, stub] = [createBackend(), createStubBackend()];
-    for (const port of ["rooms", "eventTypes", "roomGroups"] as const) expect(real[port], port).not.toEqual(stub[port]);
+    for (const port of ["rooms", "eventTypes", "roomGroups", "curricula"] as const) expect(real[port], port).not.toEqual(stub[port]);
     expect(Object.keys(real).sort()).toEqual(Object.keys(stub).sort());
   });
 });

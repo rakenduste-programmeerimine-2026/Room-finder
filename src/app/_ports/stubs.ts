@@ -188,7 +188,19 @@ export function createStubBackend(): Backend {
         return search.checks === 1 ? { status: "running" } : { status: "done", result: madeUpResult(search.input) };
       },
     },
-    curricula: { list: async () => structuredClone(DEMO_CURRICULA) },
+    curricula: {
+      list: async () => structuredClone(DEMO_CURRICULA),
+      // PLACEHOLDER(#48): searches the made-up courses, not ASIO.
+      async searchCourses(query) {
+        const q = query.replace(/s+/g, " ").trim().toLocaleLowerCase("et");
+        if ([...q].length < 3) return [];
+        const found = new Map<string, Course>();
+        for (const course of DEMO_CURRICULA.flatMap((group) => group.courses)) {
+          if (`${course.code} ${course.name}`.toLocaleLowerCase("et").includes(q)) found.set(course.code, course);
+        }
+        return [...found.values()].slice(0, 50);
+      },
+    },
     // PLACEHOLDER(#30): curriculum groups live in memory and are gone after a reload.
     curriculumGroups: savedGroups((id, name, curricula: Curriculum[]) => ({ id, name, curricula })),
     csvFiles: { check: async (file) => madeUpCsvCheck(file.name) },
