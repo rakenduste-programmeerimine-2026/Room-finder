@@ -136,7 +136,7 @@ describe("Searches adapter: status", () => {
       ],
       warnings: ["next_semester"],
     };
-    expect(await status({ status: "done", result, error: null, updated_at: "2026-11-29T09:59:00Z" })).toEqual({
+    expect(await status({ status: "done", result, error: null, created_at: "2026-11-29T09:58:00Z", started_at: "2026-11-29T09:59:00Z" })).toEqual({
       status: "done",
       result: {
         best: { roomCode: "DEMO-101", start: "2026-12-01T08:00:00Z", end: "2026-12-01T09:30:00Z", score: 0.5 },
@@ -153,7 +153,7 @@ describe("Searches adapter: status", () => {
   });
 
   it("returns a failed search's message", async () => {
-    expect(await status({ status: "failed", result: null, error: "ASIO ei vasta praegu.", updated_at: "2026-11-29T09:59:00Z" })).toEqual({
+    expect(await status({ status: "failed", result: null, error: "ASIO ei vasta praegu.", created_at: "2026-11-29T09:58:00Z", started_at: "2026-11-29T09:59:00Z" })).toEqual({
       status: "failed",
       error: "ASIO ei vasta praegu.",
     });
@@ -164,9 +164,17 @@ describe("Searches adapter: status", () => {
     ["running", STUCK_AFTER_MS, { status: "failed", error: STUCK_MESSAGE }],
     ["pending", STUCK_AFTER_MS - 1, { status: "pending" }],
     ["pending", STUCK_AFTER_MS, { status: "failed", error: STUCK_MESSAGE }],
-  ])("reports a %s search %i ms after its last change as %o (the stuck rule)", async (state, age, expected) => {
-    const updated = new Date(at - age).toISOString();
-    expect(await status({ status: state, result: null, error: null, updated_at: updated })).toEqual(expected);
+  ])("reports a %s search %i ms after its start as %o (the stuck rule)", async (state, age, expected) => {
+    const start = new Date(at - age).toISOString();
+    const row = state === "running"
+      ? { status: state, result: null, error: null, created_at: "2026-11-29T09:00:00Z", started_at: start }
+      : { status: state, result: null, error: null, created_at: start, started_at: null };
+    expect(await status(row)).toEqual(expected);
+  });
+
+  it("is not restarted by a rename: it counts from started_at, not updated_at", async () => {
+    const row = { status: "running", result: null, error: null, created_at: "2026-11-29T09:50:00Z", started_at: "2026-11-29T09:54:00Z", updated_at: "2026-11-29T09:59:59Z" };
+    expect(await status(row)).toEqual({ status: "failed", error: STUCK_MESSAGE });
   });
 
   it("rejects for a search the user does not have", async () => {

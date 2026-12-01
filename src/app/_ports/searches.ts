@@ -10,7 +10,11 @@ import type { Course, Curriculum, SearchInput, SearchResult, Searches, SearchSta
 
 type Client = SupabaseClient<Database>;
 
-/** A search still pending or running this long after its last change has stopped (#23: "Tighten + stuck rule"). */
+/**
+ * A search still running this long after it was claimed (`started_at`, set by a trigger, #57), or
+ * still pending this long after it was created, has stopped (#23: "Tighten + stuck rule"). A rename
+ * changes `updated_at` only, so it no longer restarts the clock.
+ */
 export const STUCK_AFTER_MS = 300_000;
 export const STUCK_MESSAGE = "Otsing ei lõppenud ettenähtud aja jooksul. Proovi uuesti.";
 
@@ -114,14 +118,14 @@ export function createSearchesAdapter(
     async status(id: string): Promise<SearchStatus> {
       const { data, error } = await client
         .from("searches")
-        .select("status, result, error, updated_at")
+        .select("status, result, error, created_at, started_at")
         .eq("id", id)
         .maybeSingle();
       if (error) throw new Error(`Otsingu lugemine ebaõnnestus: ${error.message}`);
       if (!data) throw new Error(`Unknown search ${id}`);
       if (data.status === "done") return { status: "done", result: fromStoredResult(data.result as unknown as StoredResult) };
       if (data.status === "failed") return { status: "failed", error: data.error ?? STUCK_MESSAGE };
-      if (now() - Date.parse(data.updated_at) >= STUCK_AFTER_MS) return { status: "failed", error: STUCK_MESSAGE };
+      if (now() - Date.parse(data.started_at ?? data.created_at) >= STUCK_AFTER_MS) return { status: "failed", error: STUCK_MESSAGE };
       return { status: data.status };
     },
   };
