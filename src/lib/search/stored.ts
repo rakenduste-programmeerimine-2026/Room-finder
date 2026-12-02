@@ -36,7 +36,6 @@ export type SearchRow = {
   curricula: unknown;
 };
 
-/** A row of `rooms` (data model 4.1). */
 /** A room as `rooms` stores it; `capacity` is null when ASIO does not give one (#64, #49). */
 export type RoomRow = { code: string; capacity: number | null; complexity: Complexity };
 
@@ -67,9 +66,9 @@ export function toRequest(row: SearchRow, rooms: RoomRow[]): LoadedSearch {
       timeWindows: row.time_windows as TimeWindows,
       rooms: codes.map((code) => {
         const { capacity, complexity } = byCode.get(code)!;
-        // PLACEHOLDER(#49): until the organiser can give an unknown capacity, it counts as 0, so the
-        // room is searched without an attendee count and left out with one (#49: a room is never
-        // assumed bigger than it may be).
+        // An unknown capacity counts as 0, so the room is searched without an attendee count and
+        // left out with one, until an admin sets it (#49 Decisions: "Admin only (Recommended)").
+        // PLACEHOLDER(#69, #74): then read coalesce(capacity_override, capacity).
         return { code, capacity: capacity ?? 0, complexity };
       }),
       // A curriculum item is one ASIO study-year group (#32), read as it is (#23).
