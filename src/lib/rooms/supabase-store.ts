@@ -5,6 +5,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/supabase/database.types";
+import { DEFAULT_CLASS_RULES } from "./classes";
 import { toUtcInstant, type RoomCatalogueStore } from "./sync";
 
 type Client = SupabaseClient<Database>;
@@ -13,6 +14,10 @@ const instant = (value: string | null) => (value === null ? null : toUtcInstant(
 
 export function createSupabaseRoomStore(client: Client): RoomCatalogueStore {
   return {
+    async classRules() {
+      // PLACEHOLDER(#69): the defaults until `room_class_rules` exists; then read it here.
+      return { ...DEFAULT_CLASS_RULES };
+    },
     async syncedRooms() {
       const { data, error } = await client.from("rooms").select("code, asio_id, capacity, restricted, active");
       if (error) throw new Error(`Could not read the rooms: ${error.message}`);
