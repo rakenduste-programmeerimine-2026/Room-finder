@@ -95,7 +95,8 @@ As an organiser, I want a warning when my days are in the next semester, so that
 
 Acceptance criteria:
 - Given the warning starts on local date S (usually the next semester's first day not yet safe; an admin may set another day, #20), when I add the local date S − 1, then no warning is shown.
-- Given the same, when I add S (its UTC start is S 00:00 Europe/Tallinn), then a warning toast appears and a banner stays in the time section.
+- Given the same, when I add S (its UTC start is S 00:00 Europe/Tallinn), then a warning toast appears and a banner says "Hoiatus alates: S" in the time section, even while the day's range is too short for the event (#83).
+- Given a range on S − 1 that ends at 24:00, then no warning is shown, as the range ends exactly at S's midnight and not after it (#20: "Range ends after cut-off").
 
 ### US-008: Upload a CSV file
 
