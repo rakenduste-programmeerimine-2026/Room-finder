@@ -6,9 +6,9 @@ describe("buildingOf", () => {
     ["A-002", "Astra"],
     ["M-648", "Mare"],
     ["N-416", "Nova"],
-    ["S-238", "Silva"],
-    ["T-10", "Terra"],
-    ["V-101", "Vita"],
+    ["S-238", null], // probably Silva, Terra and Vita: not seen yet
+    ["T-10", null],
+    ["V-101", null],
     ["Li12-1", null], // not known
     ["ELU-1", null],
     ["DEMO-101", null],

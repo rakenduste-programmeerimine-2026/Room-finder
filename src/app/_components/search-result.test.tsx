@@ -181,19 +181,30 @@ describe("SearchResultView", () => {
     );
   });
 
-  it("says a restricted room is in special use, with ASIO's note, and whom to ask (#71)", () => {
+  it("tells to ask first for a restricted room, with ASIO's note, and whom to ask (#71)", () => {
     renderResult();
-    expect(bestCard()).toHaveTextContent(
-      "Erikasutuses ruum: enne broneerimist küsi, kas aeg sobib. Konverentsikeskus. Broneerimine e-posti teel.",
-    );
-    expect(within(bestCard()).getByText("Kellelt ruumi küsida")).toBeInTheDocument();
+    expect(
+      within(bestCard()).getByText(
+        "Ruumil kehtivad kasutuspiirangud: enne broneerimist küsi, kas aeg sobib. Konverentsikeskus. Broneerimine e-posti teel.",
+      ),
+    ).toBeInTheDocument();
+    const details = within(bestCard()).getByText("Kellelt ruumi küsida").closest("details");
+    expect(details).not.toHaveAttribute("open");
     expect(within(bestCard()).getByText("Õppetöö: instituudi õppenõustaja.")).toBeInTheDocument();
     expect(within(bestCard()).getByText(/^Kirjelda üritust täpselt/)).toBeInTheDocument();
   });
 
-  it("gives no special-use line for an unrestricted room", () => {
+  it("gives only the advice for a restricted room without a note, as the real app until #100", () => {
+    renderResult(empty, {}, { rooms: [{ ...aula, note: null }] });
+    expect(
+      within(bestCard()).getByText("Ruumil kehtivad kasutuspiirangud: enne broneerimist küsi, kas aeg sobib."),
+    ).toBeInTheDocument();
+  });
+
+  it("gives no advice line for an unrestricted room, but still whom to ask", () => {
     renderResult(empty, {}, { rooms: [{ ...aula, restricted: false }] });
-    expect(bestCard()).not.toHaveTextContent("Erikasutuses ruum");
+    expect(bestCard()).not.toHaveTextContent("Ruumil kehtivad kasutuspiirangud");
+    expect(within(bestCard()).getByText("Kellelt ruumi küsida")).toBeInTheDocument();
   });
 
   it("counts one unsuitable group in the singular", () => {

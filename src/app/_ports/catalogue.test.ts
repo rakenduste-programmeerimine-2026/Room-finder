@@ -40,7 +40,7 @@ describe("Rooms adapter", () => {
         restricted: true,
         active: false,
         asioClass: null, // PLACEHOLDER(#69)
-        note: null,
+        note: null, // PLACEHOLDER(#100)
       },
     ]);
   });

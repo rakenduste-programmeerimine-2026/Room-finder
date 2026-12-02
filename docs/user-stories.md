@@ -175,8 +175,9 @@ As an organiser, I want the best time and room and the groups it does not suit, 
 Acceptance criteria:
 - Given a result of 2026-12-01T12:00:00Z–2026-12-01T13:30:00Z, when it is shown, then it reads "Teisipäev, 1. detsember 2026, 14:00 – 15:30" with "UTC 12:00 – 13:30" in small print, the room and its booking method.
 - Given a result whose `warnings` holds `next_semester`, then a warning toast is shown and the warning stays in the "Hoiatused" box.
-- Given a best room that ASIO restricts, then the card says "Erikasutuses ruum: enne broneerimist küsi, kas aeg sobib." with ASIO's note on the room when known; "Kellelt ruumi küsida" lists the ASIO manual's booking routes and the student union's rules (#71).
-- Given a room with an ASIO class or a code whose prefix names a building (A, M, N, S, T, V), then its tags name the class in words and the building, in the editor, on the form and in the result (#71).
+- Given a best room that is restricted, then the card says "Ruumil kehtivad kasutuspiirangud: enne broneerimist küsi, kas aeg sobib.", followed by ASIO's note on the room when known (#71, #100).
+- Given any best room, then a closed "Kellelt ruumi küsida" lists the ASIO manual's booking routes and the student union's rules (#71).
+- Given a room with an ASIO class or a code whose prefix names a seen building (A Astra, M Mare, N Nova), then its tags name the class in words and the building, in the editor, on the form and in the result (#71).
 - Given unsuitable groups, when the result is shown, then they are listed in the order of the search's curricula (matched against `searches.curricula`), each with its overlapping class times in local time.
 - Given a result, when I press "Muuda sisendeid", then the form opens with the same inputs; when I press "Uus otsing", then it opens empty.
 

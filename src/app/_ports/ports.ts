@@ -45,7 +45,7 @@ export type Room = {
   active: boolean;
   /** ASIO's room class ("Ressursi klass", e.g. "ARV"), or null when not known (#69, #71). */
   asioClass: string | null;
-  /** ASIO's note on the room, such as who manages it and how to ask for it, or null (#69, #71). */
+  /** ASIO's note on the room, such as who manages it and how to ask for it, or null (#100, #71). */
   note: string | null;
 };
 

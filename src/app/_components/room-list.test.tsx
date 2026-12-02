@@ -73,7 +73,7 @@ describe("RankedRoomList", () => {
 
     render(<RoomTags room={room("DEMO-101", 30)} attendees={null} />);
     expect(screen.queryByTitle(/^ASIO klass/)).not.toBeInTheDocument();
-    expect(screen.getAllByText(/./).map((e) => e.textContent)).not.toContain("Astra");
+    expect(screen.queryByText("Astra")).not.toBeInTheDocument();
   });
 
   it("says when a code is not in the catalogue", () => {

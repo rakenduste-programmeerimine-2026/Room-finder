@@ -3,8 +3,11 @@
  * `docs/asio/room-classes.md`: what ASIO and the booking guides say, read on 2026-12-01.
  */
 
-/** Seen: A, M and N. Our understanding: S, T and V (the campus buildings). Li12 and ELU are not known. */
-const BUILDINGS: Record<string, string> = { A: "Astra", M: "Mare", N: "Nova", S: "Silva", T: "Terra", V: "Vita" };
+/**
+ * Only the prefixes seen in ASIO: A, M and N. S, T and V are probably Silva, Terra and Vita, but that
+ * is our understanding, not seen, so they get no name until it is confirmed. Li12 and ELU are not known.
+ */
+const BUILDINGS: Record<string, string> = { A: "Astra", M: "Mare", N: "Nova" };
 
 /** The building a room code starts with ("A-002" → "Astra"), or null if it is not known. */
 export function buildingOf(code: string): string | null {
@@ -29,10 +32,13 @@ export function classWords(asioClass: string): string {
   return band ? `auditoorium ${band[1]}–${band[2]} kohta` : (CLASSES[asioClass] ?? asioClass);
 }
 
-/** The ASIO manual, 3.1: a room in special use. */
-export const RESTRICTED_HINT = "Erikasutuses ruum: enne broneerimist küsi, kas aeg sobib.";
+/**
+ * A restricted room: ASIO's legend ("kasutuspiirangud") and the manual's advice, 3.1. Not "erikasutuses":
+ * the manual means a room with its own "*", but `restricted` also follows the class rule and the admin.
+ */
+export const RESTRICTED_HINT = "Ruumil kehtivad kasutuspiirangud: enne broneerimist küsi, kas aeg sobib.";
 
-/** Whom to ask: the ASIO manual, 2.2.3. */
+/** Whom to ask: the ASIO manual (2018), 2.2.3. */
 export const BOOKING_ROUTES = [
   "Õppetöö: instituudi õppenõustaja.",
   "Instituudi muu üritus: instituudi sekretariaat.",
