@@ -14,6 +14,33 @@ export type Database = {
   }
   public: {
     Tables: {
+      room_class_rules: {
+        Row: {
+          asio_class: string
+          complexity: Database["public"]["Enums"]["room_acquisition_complexity"] | null
+          created_at: string
+          restricted: boolean
+          synced: boolean
+          updated_at: string
+        }
+        Insert: {
+          asio_class: string
+          complexity?: Database["public"]["Enums"]["room_acquisition_complexity"] | null
+          created_at?: string
+          restricted?: boolean
+          synced?: boolean
+          updated_at?: string
+        }
+        Update: {
+          asio_class?: string
+          complexity?: Database["public"]["Enums"]["room_acquisition_complexity"] | null
+          created_at?: string
+          restricted?: boolean
+          synced?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
       room_sync_state: {
         Row: {
           approved_event_types: string[]
@@ -53,13 +80,17 @@ export type Database = {
           aliases: string[]
           asio_class: string | null
           asio_id: string | null
+          asio_restricted: boolean | null
           bookable_for_teaching: boolean
           capacity: number | null
+          capacity_override: number | null
           code: string
           complexity: Database["public"]["Enums"]["room_acquisition_complexity"]
+          complexity_override: Database["public"]["Enums"]["room_acquisition_complexity"] | null
           created_at: string
           event_types: string[]
           restricted: boolean
+          restricted_override: boolean | null
           updated_at: string
         }
         Insert: {
@@ -67,13 +98,17 @@ export type Database = {
           aliases?: string[]
           asio_class?: string | null
           asio_id?: string | null
+          asio_restricted?: boolean | null
           bookable_for_teaching?: boolean
           capacity?: number | null
+          capacity_override?: number | null
           code: string
           complexity?: Database["public"]["Enums"]["room_acquisition_complexity"]
+          complexity_override?: Database["public"]["Enums"]["room_acquisition_complexity"] | null
           created_at?: string
           event_types?: string[]
           restricted?: boolean
+          restricted_override?: boolean | null
           updated_at?: string
         }
         Update: {
@@ -81,13 +116,17 @@ export type Database = {
           aliases?: string[]
           asio_class?: string | null
           asio_id?: string | null
+          asio_restricted?: boolean | null
           bookable_for_teaching?: boolean
           capacity?: number | null
+          capacity_override?: number | null
           code?: string
           complexity?: Database["public"]["Enums"]["room_acquisition_complexity"]
+          complexity_override?: Database["public"]["Enums"]["room_acquisition_complexity"] | null
           created_at?: string
           event_types?: string[]
           restricted?: boolean
+          restricted_override?: boolean | null
           updated_at?: string
         }
         Relationships: []
@@ -205,7 +244,30 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      rooms_effective: {
+        Row: {
+          active: boolean | null
+          aliases: string[] | null
+          asio_capacity: number | null
+          asio_class: string | null
+          asio_id: string | null
+          bookable_for_teaching: boolean | null
+          capacity: number | null
+          capacity_override: number | null
+          code: string | null
+          complexity: Database["public"]["Enums"]["room_acquisition_complexity"] | null
+          complexity_override: Database["public"]["Enums"]["room_acquisition_complexity"] | null
+          created_at: string | null
+          event_types: string[] | null
+          hand_complexity: Database["public"]["Enums"]["room_acquisition_complexity"] | null
+          listed: boolean | null
+          own_restricted: boolean | null
+          restricted: boolean | null
+          restricted_override: boolean | null
+          updated_at: string | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       apply_room_sync: {
@@ -275,6 +337,18 @@ export type Database = {
         Returns: boolean
       }
       is_valid_time_windows: { Args: { windows: Json }; Returns: boolean }
+      set_room_capacity: {
+        Args: { p_capacity: number | null; p_code: string }
+        Returns: boolean
+      }
+      set_room_overrides: {
+        Args: {
+          p_code: string
+          p_complexity: Database["public"]["Enums"]["room_acquisition_complexity"] | null
+          p_restricted: boolean | null
+        }
+        Returns: boolean
+      }
       set_semester_safe_until: {
         Args: { p_safe_until: string | null }
         Returns: undefined
