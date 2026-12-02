@@ -63,7 +63,7 @@ describe("syncIfDue", () => {
   });
 
   it("changes nothing when ASIO's list is suspiciously short", async () => {
-    const store = createMemoryRoomStore(Array.from({ length: 6 }, (_, i) => ({ code: `DEMO-${i}`, asioId: String(i), capacity: 30, restricted: false, active: true })));
+    const store = createMemoryRoomStore(Array.from({ length: 6 }, (_, i) => ({ code: `DEMO-${i}`, asioId: String(i), capacity: 30, restricted: false, active: true, asioClass: null })));
     const short = { store, fetchRoomList: async () => list.slice(0, 2), now: () => "2026-11-29T10:00:00Z" };
     await expect(syncIfDue(short)).rejects.toMatchObject({ code: "list_too_short" });
     expect(store.rows().every((r) => r.active)).toBe(true);
@@ -105,5 +105,19 @@ describe("toUtcInstant", () => {
     await store.claimAttempt("2026-11-29T10:00:00.500Z", 0);
     const answer = await refreshRooms({ store, fetchRoomList: async () => list, now: () => "2026-11-29T11:00:00Z" });
     expect(answer.nextRefreshAt).toBe("2026-11-30T10:00:00Z");
+  });
+});
+
+describe("room classes through a sync (#68)", () => {
+  it("sets an ARV room's complexity, and a later sync without a rule for its class leaves it as it is", async () => {
+    const store = createMemoryRoomStore();
+    const list = (asioClass: string | null) => async () => [{ id: "1", code: "A-406", capacity: 35, restricted: false, asioClass }];
+    await refreshRooms({ store, fetchRoomList: list("ARV"), now: () => "2026-12-01T10:00:00Z" });
+    expect(store.complexityOf("A-406")).toBe("institute_permission");
+    expect(store.rows()[0]).toMatchObject({ restricted: true, asioClass: "ARV" });
+    await refreshRooms({ store, fetchRoomList: list("AUD31-40"), now: () => "2026-12-02T10:00:00Z" });
+    // #68 Unconfirmed: a class default is never cleared; #69's override columns will tell them apart.
+    expect(store.complexityOf("A-406")).toBe("institute_permission");
+    expect(store.rows()[0]).toMatchObject({ restricted: false, asioClass: "AUD31-40" });
   });
 });

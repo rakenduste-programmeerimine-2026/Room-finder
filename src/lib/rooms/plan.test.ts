@@ -10,17 +10,18 @@ const row = (code: string, asioId: string | null, active = true, capacity: numbe
   capacity,
   restricted: false,
   active,
+  asioClass: null,
 });
 
 describe("planRoomSync", () => {
   it("adds new rooms and updates known ones by code, with ASIO's capacity and restriction", () => {
     const plan = planRoomSync([row("DEMO-1", "1", true, 20)], [asio("1", "DEMO-1", 25, true), asio("2", "DEMO-2", null)]);
     expect(plan.upserts).toEqual([
-      { code: "DEMO-1", asioId: "1", capacity: 25, restricted: true },
-      { code: "DEMO-2", asioId: "2", capacity: null, restricted: false }, // unknown stays unknown, never 0
+      { code: "DEMO-1", asioId: "1", capacity: 25, restricted: true, asioClass: null },
+      { code: "DEMO-2", asioId: "2", capacity: null, restricted: false, asioClass: null }, // unknown stays unknown, never 0
     ]);
     expect(plan.deactivate).toEqual([]);
-    expect(plan.counts).toEqual({ added: 1, updated: 1, renamed: 0, deactivated: 0 });
+    expect(plan.counts).toEqual({ added: 1, updated: 1, renamed: 0, deactivated: 0, leftOut: 0 });
   });
 
   it("marks a room ASIO no longer lists inactive and keeps its id for a later return (#54: Keep, mark inactive)", () => {
@@ -38,8 +39,8 @@ describe("planRoomSync", () => {
   it("turns a renamed room into a new room and the old one inactive, moving the id (#54: New room, old inactive)", () => {
     const plan = planRoomSync([row("DEMO-1", "1"), row("DEMO-9", "9")], [asio("1", "DEMO-1A"), asio("9", "DEMO-9")]);
     expect(plan.deactivate).toEqual([{ code: "DEMO-1", clearAsioId: true }]);
-    expect(plan.upserts).toContainEqual({ code: "DEMO-1A", asioId: "1", capacity: 30, restricted: false });
-    expect(plan.counts).toEqual({ added: 1, updated: 1, renamed: 1, deactivated: 1 });
+    expect(plan.upserts).toContainEqual({ code: "DEMO-1A", asioId: "1", capacity: 30, restricted: false, asioClass: null });
+    expect(plan.counts).toEqual({ added: 1, updated: 1, renamed: 1, deactivated: 1, leftOut: 0 });
   });
 
   it("frees the id of an already inactive row when ASIO lists it under a new code", () => {
@@ -50,7 +51,7 @@ describe("planRoomSync", () => {
   it("leaves rooms without an ASIO id alone, and adopts one whose code ASIO lists", () => {
     const plan = planRoomSync([row("SEED-1", null), row("DEMO-5", null), row("DEMO-1", "1")], [asio("1", "DEMO-1"), asio("5", "DEMO-5")]);
     expect(plan.deactivate).toEqual([]); // SEED-1 stays as it is
-    expect(plan.upserts).toContainEqual({ code: "DEMO-5", asioId: "5", capacity: 30, restricted: false });
+    expect(plan.upserts).toContainEqual({ code: "DEMO-5", asioId: "5", capacity: 30, restricted: false, asioClass: null });
     expect(plan.counts.updated).toBe(2);
   });
 
@@ -77,5 +78,52 @@ describe("planRoomSync", () => {
     const plan = planRoomSync([row("DEMO-X", "1"), row("DEMO-Y", "2")], [asio("2", "DEMO-X"), asio("1", "DEMO-Y")]);
     expect(plan.release.sort()).toEqual(["DEMO-X", "DEMO-Y"]);
     expect(plan.deactivate).toEqual([]);
+  });
+});
+
+describe("planRoomSync with ASIO room classes (#68)", () => {
+  const inClass = (id: string, code: string, asioClass: string | null | undefined, restricted = false): AsioRoom => ({
+    ...asio(id, code, 30, restricted),
+    ...(asioClass === undefined ? {} : { asioClass }),
+  });
+
+  it("gives ARV rooms institute permission and the restriction, and writes no complexity for AUD", () => {
+    const plan = planRoomSync([], [inClass("1", "A-406", "ARV"), inClass("2", "A-006", "AUD21-25"), inClass("3", "M-aatr", "ÜLD")]);
+    expect(plan.upserts).toEqual([
+      { code: "A-406", asioId: "1", capacity: 30, restricted: true, asioClass: "ARV", complexity: "institute_permission" },
+      { code: "A-006", asioId: "2", capacity: 30, restricted: false, asioClass: "AUD21-25" },
+      { code: "M-aatr", asioId: "3", capacity: 30, restricted: true, asioClass: "ÜLD", complexity: "contact_owner" },
+    ]);
+  });
+
+  it("keeps a room's own '*' in a class without restrictions", () => {
+    expect(planRoomSync([], [inClass("1", "A-002", "AUDyle100", true)]).upserts[0].restricted).toBe(true);
+  });
+
+  it("leaves VÄLIS places out and turns a VÄLIS row synced before inactive (#68: 'Do not sync them')", () => {
+    const current = [row("A-006", "2"), { ...row("KUMU", "50"), asioClass: "VÄLIS" }];
+    const plan = planRoomSync(current, [inClass("2", "A-006", "AUD21-25"), inClass("50", "KUMU", "VÄLIS"), inClass("51", "TTÜ", "VÄLIS")]);
+    expect(plan.upserts.map((u) => u.code)).toEqual(["A-006"]);
+    expect(plan.deactivate).toEqual([{ code: "KUMU", clearAsioId: false }]);
+    expect(plan.counts).toMatchObject({ added: 0, updated: 1, deactivated: 1, leftOut: 2 });
+  });
+
+  it("keeps the previous class of a room the class pages did not cover this time", () => {
+    const current = [{ ...row("A-406", "1"), asioClass: "ARV" }, { ...row("KUMU", "50"), asioClass: "VÄLIS" }];
+    const plan = planRoomSync(current, [inClass("1", "A-406", undefined), inClass("50", "KUMU", undefined), inClass("7", "NEW-1", undefined)]);
+    expect(plan.upserts).toEqual([
+      { code: "A-406", asioId: "1", capacity: 30, restricted: true, asioClass: "ARV", complexity: "institute_permission" },
+      { code: "NEW-1", asioId: "7", capacity: 30, restricted: false, asioClass: null },
+    ]);
+  });
+
+  it("clears the class of a room the pages list under none", () => {
+    const plan = planRoomSync([{ ...row("A-406", "1"), asioClass: "ARV" }], [inClass("1", "A-406", null)]);
+    expect(plan.upserts[0]).toEqual({ code: "A-406", asioId: "1", capacity: 30, restricted: false, asioClass: null });
+  });
+
+  it("follows the rules it is given (admins will edit them, #74)", () => {
+    const rules = { "AUD10-20": { complexity: "google_form" as const, restricted: false, synced: true } };
+    expect(planRoomSync([], [inClass("1", "A-007", "AUD10-20")], rules).upserts[0].complexity).toBe("google_form");
   });
 });

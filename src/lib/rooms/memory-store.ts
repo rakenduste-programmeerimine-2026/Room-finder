@@ -1,12 +1,18 @@
 /** A room catalogue in memory: the stand-in until #53 and #57 exist, and the contract's reference. */
+import type { Complexity } from "@/lib/matching/types";
 import type { SyncedRoom } from "./plan";
 import type { RoomCatalogueStore } from "./sync";
 
-export function createMemoryRoomStore(rooms: SyncedRoom[] = []): RoomCatalogueStore & { rows(): SyncedRoom[] } {
+export function createMemoryRoomStore(
+  rooms: SyncedRoom[] = [],
+): RoomCatalogueStore & { rows(): SyncedRoom[]; complexityOf(code: string): Complexity | undefined } {
   const byCode = new Map(rooms.map((room) => [room.code, { ...room }]));
+  /** The curated column the sync may now set from the room's class (#68); absent: never set. */
+  const complexity = new Map<string, Complexity>();
   let lastSyncedAt: string | null = null;
   let lastAttemptAt: string | null = null;
   return {
+    complexityOf: (code) => complexity.get(code),
     rows: () => [...byCode.values()].map((room) => ({ ...room })).sort((a, b) => a.code.localeCompare(b.code)),
     syncedRooms: async () => [...byCode.values()].map((room) => ({ ...room })),
     async apply(plan, syncedAt) {
@@ -19,7 +25,8 @@ export function createMemoryRoomStore(rooms: SyncedRoom[] = []): RoomCatalogueSt
         if ([...byCode.values()].some((r) => r.asioId === u.asioId && r.code !== u.code)) {
           throw new Error(`ASIO id ${u.asioId} is already held by another room`);
         }
-        byCode.set(u.code, { code: u.code, asioId: u.asioId, capacity: u.capacity, restricted: u.restricted, active: true });
+        byCode.set(u.code, { code: u.code, asioId: u.asioId, capacity: u.capacity, restricted: u.restricted, active: true, asioClass: u.asioClass });
+        if (u.complexity) complexity.set(u.code, u.complexity);
       }
       lastSyncedAt = syncedAt;
     },

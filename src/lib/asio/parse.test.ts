@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { parseRoomList, parseWeek } from "./parse";
+import { parseRoomClasses, parseRoomClassPage, parseRoomList, parseWeek } from "./parse";
 
 // Synthetic fixtures (#21 Decisions: "Synthetic only"): ASIO's markup, made-up DEMO- content.
 const yymmdd = (date: string) => date.slice(2).replaceAll("-", "");
@@ -305,5 +305,50 @@ describe("Tallinn times on a page, cases found by the test audit", () => {
     ["2026-11-09", "2026-11-09", "24:00 - 24:30"],
   ])("rejects %s week's %s at %s", (monday, date, time) => {
     expect(() => parseWeek(page(monday, groupBooking({ date, time, id: "1" })), monday)).toThrow("has the time");
+  });
+});
+
+/** A room class link of a room-list page's menu, as ASIO writes it. */
+const classLink = (param: string, text: string) =>
+  `<a href="/asio/kalenterit2/index.php?kt=tila&av=261130261206261201&laji=${param}%7C%7C%25&guest=intranet%2Ftu&lang=est&ss_ttkal=" >${text}</a>`;
+const classMenu = [
+  classLink("ARV", "ARV"),
+  classLink("AUD10-20", "AUD10-20"),
+  classLink("%DCLD", "ÜLD"),
+  classLink("V%C4LIS", "VÄLIS"),
+  `<a href="/asio/kalenterit2/index.php?kt=tila&av=261130261206261201&laji=%||%&guest=intranet%2Ftu&lang=est&ss_ttkal=" >Kõik&nbsp;ruumid</a>`,
+].join("\n");
+
+describe("parseRoomClasses", () => {
+  it("reads every class with its URL value, but not 'Kõik ruumid' or the room links", () => {
+    expect(parseRoomClasses(`${classMenu}\n${classMenu}\n${roomLink("1", "Arvutiklass* (35)", "DEMO-406")}`)).toEqual([
+      { name: "ARV", param: "ARV" },
+      { name: "AUD10-20", param: "AUD10-20" },
+      { name: "ÜLD", param: "%DCLD" },
+      { name: "VÄLIS", param: "V%C4LIS" },
+    ]);
+  });
+
+  it("skips the encoded 'all rooms' link", () => {
+    expect(parseRoomClasses(classLink("%25", "Kõik ruumid"))).toEqual([]);
+  });
+
+  it("finds none on a page that is not a room list", () => {
+    expect(parseRoomClasses("<html>ASIO EduERP</html>")).toEqual([]);
+  });
+});
+
+describe("parseRoomClassPage", () => {
+  it("reads the ids of the class's rooms, each once", () => {
+    const html = [classMenu, roomLink("8320", "Arvutiklass* (35)", "A-406"), roomLink("3192", "Arvutiklass (20)", "S-338"), roomLink("8320", "Arvutiklass* (35)", "A-406")].join("\n");
+    expect(parseRoomClassPage(html)).toEqual(["8320", "3192"]);
+  });
+
+  it("accepts a class with no rooms (RAK on 2026-12-01)", () => {
+    expect(parseRoomClassPage(classMenu)).toEqual([]);
+  });
+
+  it("rejects a page without the class menu, so a changed layout never looks like an empty class", () => {
+    expect(() => parseRoomClassPage("<html>ASIO EduERP</html>")).toThrow("no room class links");
   });
 });

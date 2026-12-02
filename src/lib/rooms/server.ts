@@ -5,14 +5,25 @@ import { createPageFetcher, roomListUrl } from "@/lib/asio/http";
 import { parseRoomList } from "@/lib/asio/parse";
 import type { AsioRoom } from "@/lib/asio/types";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { readRoomClasses, RoomClassError } from "./classes";
 import { RoomSyncError } from "./plan";
 import { createSupabaseRoomStore } from "./supabase-store";
 import { refreshRooms, syncIfDue, toUtcInstant, type RefreshAnswer, type RoomCatalogueStore, type SyncDeps } from "./sync";
 
-/** ASIO's room list, read fresh: never from the shared cache, so a refresh is never hours old. */
-export async function fetchRoomListFresh(): Promise<AsioRoom[]> {
-  const fetchPage = createPageFetcher();
-  return parseRoomList(await fetchPage(roomListUrl()));
+/**
+ * ASIO's room list, read fresh: never from the shared cache, so a refresh is never hours old.
+ * Each room gets its ASIO class from the class pages (#68): null when the pages list it under
+ * none, absent when not every page could be read, so it keeps its previous class.
+ */
+export async function fetchRoomListFresh(fetchPage: (url: string) => Promise<string> = createPageFetcher()): Promise<AsioRoom[]> {
+  const html = await fetchPage(roomListUrl());
+  const rooms = parseRoomList(html);
+  const { classOf, complete } = await readRoomClasses(fetchPage, html);
+  return rooms.map((room) => {
+    const asioClass = classOf.get(room.id);
+    if (asioClass !== undefined) return { ...room, asioClass };
+    return complete ? { ...room, asioClass: null } : room;
+  });
 }
 
 export class NotConfiguredError extends Error {}
@@ -52,7 +63,7 @@ export async function handleRefresh(deps: {
     return { ok: true, ...(await refreshRooms(sync)) };
   } catch (error) {
     console.error("Room list refresh failed", error);
-    if (error instanceof RoomSyncError) {
+    if (error instanceof RoomSyncError || error instanceof RoomClassError) {
       return { ok: false, error: "ASIO ruumide nimekiri tundub poolik, seega jäeti see kasutamata. Proovi homme uuesti." };
     }
     return { ok: false, error: "Ruumide nimekirja uuendamine ebaõnnestus. Proovi homme uuesti." };
