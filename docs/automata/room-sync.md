@@ -15,7 +15,7 @@ stateDiagram-v2
     Fresh --> Due: 30 days pass, or 1 Sep / 1 Feb (Tallinn) passes
     Due --> Attempting: list read, last attempt ≥ 24 h ago
     Attempting --> Fresh: ASIO list read and applied
-    Attempting --> Cooling: ASIO fails, the VÄLIS class page or the class links are missing, or the list is too short (nothing changed)
+    Attempting --> Cooling: ASIO fails, a page of a class that is not synced or the class links are missing, or the list is too short (nothing changed)
     Cooling --> Attempting: 24 h after the attempt, on a read (if due) or a refresh
 ```
 
@@ -36,13 +36,15 @@ stateDiagram-v2
 | NeverSynced, Due | room list read | last attempt ≥ 24 h ago | Attempting (after the response) | [REQUIREMENT #54] "Lazy, no scheduler" |
 | any | refresh | last attempt ≥ 24 h ago | Attempting | [REQUIREMENT #54] "24 h since last sync (Recommended)" |
 | any | refresh | last attempt < 24 h ago | unchanged; answers `nextRefreshAt` | same |
-| Attempting | list applied | the rooms ASIO lists, less the classes not synced (VÄLIS), are ≥ half of the active synced rooms | Fresh | [UNDERSTANDING] #54 Unconfirmed decisions; VÄLIS [REQUIREMENT #68] "Do not sync them" |
+| Attempting | list applied | the rooms ASIO lists, less the classes not synced (by default VÄLIS), are ≥ half of the active synced rooms | Fresh | [UNDERSTANDING] #54 Unconfirmed decisions; VÄLIS [REQUIREMENT #68] "Do not sync them", now a default an admin may change [REQUIREMENT #74] "Editable for all" |
 | Attempting | list applied, some class pages unread (a failure or the 60 s start limit) | as above | Fresh; the unread classes' rooms keep their class | [UNDERSTANDING] #68 Unconfirmed decisions |
-| Attempting | list too short, ASIO fails, or the VÄLIS page or the class links are missing | none | Cooling, nothing changed | [UNDERSTANDING] #54, #68 Unconfirmed decisions |
+| Attempting | list too short, ASIO fails, or a page of a class that is not synced or the class links are missing | none | Cooling, nothing changed | [UNDERSTANDING] #54, #68 Unconfirmed decisions; the required pages follow the class rules [UNDERSTANDING] #74 Unconfirmed decisions |
 
 Side effect: a refresh that reaches Fresh, also with some class pages unread, renews the curriculum catalogue (`refreshRoomList` calls `refreshCatalogue()`, #48). A refused or failed refresh and the lazy sync leave it alone, because the catalogue has its own monthly edition. [UNDERSTANDING] #48, #54 Unconfirmed decisions: renewing on failure would expire the cache while ASIO may be down.
 
 ## Unknowns
+
+- [AUDIT 2026-12-02] The sync reads the class rules from its store (`classRules()`); the Supabase store returns the defaults until #69's `room_class_rules` exists (`PLACEHOLDER(#69)`), so an admin's saved rule reaches the sync only then. Until #69's read-time view exists, the sync still writes class-derived `restricted` and `complexity`, so a changed rule shows in rooms at the next sync rather than at once.
 
 - A refresh and a lazy sync share the 24 h: after a lazy sync, a user's refresh is refused for a day.
 - [AUDIT 2026-12-01] Until #69 stores `rooms.asio_class`, every room's previous class reads as unknown, so a room on an unread class page loses its class's restriction until the next sync.

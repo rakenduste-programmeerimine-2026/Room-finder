@@ -121,3 +121,35 @@ describe("room classes through a sync (#68)", () => {
     expect(store.rows()[0]).toMatchObject({ restricted: false, asioClass: "AUD31-40" });
   });
 });
+
+describe("class rules from the store (#74)", () => {
+  const room = (code: string, asioClass: string): AsioRoom => ({ id: code, code, capacity: 20, restricted: false, asioClass });
+  const listed = [room("A-1", "ARV"), room("V-1", "VÄLIS")];
+
+  it("asks ASIO for the pages of the classes that are not synced, and leaves their places out", async () => {
+    const store = createMemoryRoomStore();
+    const fetchRoomList = vi.fn<(unsynced: string[]) => Promise<AsioRoom[]>>(async () => listed);
+    await refreshRooms({ store, fetchRoomList, now: () => "2026-12-02T10:00:00Z" });
+    expect(fetchRoomList).toHaveBeenCalledWith(["VÄLIS"]);
+    expect(store.rows().map((r) => r.code)).toEqual(["A-1"]);
+  });
+
+  it("follows an admin's rules: VÄLIS synced, ARV not (\"Editable for all\")", async () => {
+    const rules = {
+      ARV: { complexity: "contact_owner" as const, restricted: false, synced: false },
+      VÄLIS: { complexity: null, restricted: true, synced: true },
+    };
+    const store = createMemoryRoomStore([], rules);
+    const fetchRoomList = vi.fn<(unsynced: string[]) => Promise<AsioRoom[]>>(async () => listed);
+    await refreshRooms({ store, fetchRoomList, now: () => "2026-12-02T10:00:00Z" });
+    expect(fetchRoomList).toHaveBeenCalledWith(["ARV"]);
+    expect(store.rows()).toEqual([expect.objectContaining({ code: "V-1", restricted: true, asioClass: "VÄLIS" })]);
+  });
+
+  it("asks for no required page when every class is synced", async () => {
+    const store = createMemoryRoomStore([], { ARV: { complexity: null, restricted: false, synced: true } });
+    const fetchRoomList = vi.fn<(unsynced: string[]) => Promise<AsioRoom[]>>(async () => listed);
+    await refreshRooms({ store, fetchRoomList, now: () => "2026-12-02T10:00:00Z" });
+    expect(fetchRoomList).toHaveBeenCalledWith([]);
+  });
+});
