@@ -139,7 +139,7 @@ export function TimeWindowTool({ durationMinutes, onChange }: TimeWindowToolProp
             <p className="font-semibold">Valitud päevad on järgmisel poolaastal</p>
             <p>
               Õppekavade koostajatel on ruumide osas eelisjärjekord. Kui broneerid õppetöös kasutatava ruumi, on oht
-              ruum kaotada. Poolaasta algus: {formatTallinnDate(semesterStart)}.
+              ruum kaotada. Hoiatus alates: {formatTallinnDate(semesterStart)}.
             </p>
           </div>
         </div>

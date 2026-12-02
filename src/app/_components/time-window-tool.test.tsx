@@ -165,10 +165,18 @@ describe("TimeWindowTool", () => {
       change("Päev 1: kuupäev", "2027-02-01");
 
       expect(screen.getByText("Valitud päevad on järgmisel poolaastal")).toBeInTheDocument();
-      expect(screen.getByText(/Poolaasta algus: 1\. veebruar 2027\./)).toBeInTheDocument();
+      expect(screen.getByText(/Hoiatus alates: 1\. veebruar 2027\./)).toBeInTheDocument();
       expect(toast.warning).toHaveBeenCalledTimes(1);
 
       change("Päev 1, vahemik 1: lõpp", "13:00"); // same dates, no new toast
+      expect(toast.warning).toHaveBeenCalledTimes(1);
+    });
+
+    it("warns for a date whose only range is still too short for the event", async () => {
+      await renderTool({ duration: 180 }); // the new day's 10:00–12:00 cannot hold 3 h
+      change("Päev 1: kuupäev", "2027-02-01");
+
+      expect(screen.getByText("Valitud päevad on järgmisel poolaastal")).toBeInTheDocument();
       expect(toast.warning).toHaveBeenCalledTimes(1);
     });
 
