@@ -1,11 +1,23 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
-import { ADMIN_LIMITS, handleDecideEventType, handleEventTypeQueue, handleSetRoomCapacity, NotConfiguredError, type AdminDeps } from "./server";
+import {
+  ADMIN_LIMITS,
+  handleClassRules,
+  handleDecideEventType,
+  handleEventTypeQueue,
+  handleListRooms,
+  handleSaveClassRule,
+  handleSetRoomCapacity,
+  handleSetRoomOverrides,
+  NotConfiguredError,
+  type AdminDeps,
+} from "./server";
 import { createMemoryAdminStore, type AdminStore } from "./store";
 
 const seed = {
   admins: ["admin-1"],
-  rooms: ["DEMO-1", "A".repeat(32)],
+  rooms: ["DEMO-1", "A".repeat(32), { code: "A-406", asioClass: "ARV", capacity: 35 }],
+  classRules: { ARV: { complexity: "institute_permission" as const, restricted: true, synced: true } },
   seeded: ["Seminar"],
   uses: ["u1", "u2"].map((owner) => ({ eventType: "Töötuba", owner })),
 };
@@ -19,6 +31,10 @@ describe("who may act", () => {
     ["setRoomCapacity", (d: AdminDeps) => handleSetRoomCapacity(d, "DEMO-1", 30)],
     ["eventTypeQueue", (d: AdminDeps) => handleEventTypeQueue(d)],
     ["decideEventType", (d: AdminDeps) => handleDecideEventType(d, "Töötuba", "approved")],
+    ["listRooms", (d: AdminDeps) => handleListRooms(d)],
+    ["classRules", (d: AdminDeps) => handleClassRules(d)],
+    ["saveClassRule", (d: AdminDeps) => handleSaveClassRule(d, "ARV", { complexity: null, restricted: false, synced: true })],
+    ["setRoomOverrides", (d: AdminDeps) => handleSetRoomOverrides(d, "A-406", { complexity: "other", restricted: null })],
   ] as const;
 
   it.each(actions)("%s needs a session", async (_name, act) => {
@@ -52,6 +68,10 @@ describe("who may act", () => {
       setRoomCapacity: async () => { throw new Error("db down"); },
       eventTypeQueue: async () => { throw new Error("db down"); },
       decideEventType: async () => { throw new Error("db down"); },
+      classRules: async () => { throw new Error("db down"); },
+      saveClassRule: async () => { throw new Error("db down"); },
+      setRoomOverrides: async () => { throw new Error("db down"); },
+      rooms: async () => { throw new Error("db down"); },
     };
     expect(await act({ userId: async () => "admin-1", store: () => failing })).toEqual({ ok: false, error: "Muudatust ei saanud salvestada. Proovi uuesti." });
     expect(log).toHaveBeenCalledOnce();
@@ -151,5 +171,83 @@ describe("handleDecideEventType", () => {
       ok: false,
       error: "Seda tüüpi ei ole kinnitamist ootavate seas. Värskenda nimekirja.",
     });
+  });
+});
+
+describe("handleListRooms and handleClassRules", () => {
+  it("lists rooms with effective values and the class rules", async () => {
+    const { deps } = as();
+    const rooms = await handleListRooms(deps);
+    expect(rooms.ok && rooms.rooms.find((r) => r.code === "A-406")).toMatchObject({ complexity: "institute_permission", restricted: true, capacity: 35 });
+    expect(await handleClassRules(deps)).toEqual({ ok: true, rules: seed.classRules });
+  });
+});
+
+describe("handleSaveClassRule", () => {
+  const rule = { complexity: "contact_owner", restricted: false, synced: false };
+
+  it("saves a rule, trimming the class, and the class's rooms follow at once", async () => {
+    const { deps, memory } = as();
+    expect(await handleSaveClassRule(deps, " ARV ", rule)).toEqual({ ok: true });
+    expect((await memory.rooms()).find((r) => r.code === "A-406")).toMatchObject({ complexity: "contact_owner", restricted: false, active: false });
+  });
+
+  it("keeps only the rule's own fields", async () => {
+    const { deps, memory } = as();
+    await handleSaveClassRule(deps, "ARV", { ...rule, extra: "ignored" });
+    expect((await memory.classRules()).ARV).toEqual(rule);
+  });
+
+  it.each([
+    ["a class ASIO does not list", "NEW"],
+    ["an empty class", "  "],
+    ["a class of 33 characters", "A".repeat(33)],
+    ["a class that is not text", 4],
+  ])("refuses %s", async (_name, asioClass) => {
+    expect(await handleSaveClassRule(as().deps, asioClass, rule)).toEqual({ ok: false, error: "Sellist ruumiklassi ASIO ei loetle." });
+  });
+
+  it.each([
+    ["an unknown complexity", { ...rule, complexity: "easy" }],
+    ["a missing restricted", { complexity: null, synced: true }],
+    ["restricted as text", { ...rule, restricted: "yes" }],
+    ["synced as null", { ...rule, synced: null }],
+    ["no rule", null],
+    ["a rule that is text", "ARV"],
+  ])("refuses %s", async (_name, bad) => {
+    const { deps, memory } = as();
+    expect(await handleSaveClassRule(deps, "ARV", bad)).toEqual({
+      ok: false,
+      error: "Reeglis peab olema keerukusklass või tühi, piiratud jah/ei ja sünkroonitav jah/ei.",
+    });
+    expect((await memory.classRules()).ARV).toEqual(seed.classRules.ARV);
+  });
+});
+
+describe("handleSetRoomOverrides", () => {
+  it.each([
+    ["both set", { complexity: "other", restricted: false }, { complexity: "other", restricted: false }],
+    ["complexity only", { complexity: "google_form", restricted: null }, { complexity: "google_form", restricted: true }],
+    ["both cleared", { complexity: null, restricted: null }, { complexity: "institute_permission", restricted: true }],
+  ] as const)("stores %s", async (_name, overrides, effective) => {
+    const { deps, memory } = as();
+    expect(await handleSetRoomOverrides(deps, "A-406", overrides)).toEqual({ ok: true });
+    expect((await memory.rooms()).find((r) => r.code === "A-406")).toMatchObject(effective);
+  });
+
+  it.each([
+    ["an unknown complexity", { complexity: "hard", restricted: null }],
+    ["restricted as text", { complexity: null, restricted: "no" }],
+    ["a missing restricted", { complexity: null }],
+    ["no overrides", undefined],
+  ])("refuses %s", async (_name, bad) => {
+    expect(await handleSetRoomOverrides(as().deps, "A-406", bad)).toEqual({
+      ok: false,
+      error: "Erisustes peab olema keerukusklass või tühi ning piiratud jah, ei või tühi.",
+    });
+  });
+
+  it.each([["an unknown room", "NOPE-1"], ["a code of 33 characters", "A".repeat(33)]])("says there is no such room for %s", async (_name, code) => {
+    expect(await handleSetRoomOverrides(as().deps, code, { complexity: null, restricted: null })).toEqual({ ok: false, error: "Sellise koodiga ruumi ei ole." });
   });
 });
