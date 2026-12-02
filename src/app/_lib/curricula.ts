@@ -61,6 +61,23 @@ export function shortName(group: AsioGroup, title: string): string {
   return rest || group.name;
 }
 
+/** A curriculum item may list up to 200 courses (`is_valid_group_items`, data model 5.2). */
+export const MAX_COURSES = 200;
+
+/** ASIO's course search takes 3 to 64 characters after spaces are collapsed (#48, `/api/courses`). */
+export const COURSE_QUERY = { minLength: 3, maxLength: 64 };
+
+export type CourseQuery = { ok: true; text: string } | { ok: false; reason: "too_short" | "too_long" };
+
+/** The text the course search sends, or why it sends nothing. */
+export function courseQuery(raw: string): CourseQuery {
+  const text = raw.normalize("NFC").replace(/\s+/g, " ").trim();
+  const length = [...text].length;
+  if (length < COURSE_QUERY.minLength) return { ok: false, reason: "too_short" };
+  if (length > COURSE_QUERY.maxLength) return { ok: false, reason: "too_long" };
+  return { ok: true, text };
+}
+
 /** A chosen curriculum with these courses; none means the whole curriculum, so `courses` is left out. */
 export function withCourses(curriculum: Curriculum, courses: readonly Course[]): Curriculum {
   const next: Curriculum = { ...curriculum };
