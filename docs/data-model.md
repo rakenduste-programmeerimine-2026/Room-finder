@@ -61,6 +61,7 @@ erDiagram
     SAVED_GROUPS |o--o{ SEARCHES : "source curriculum group (copied)"
     ROOMS ||..o{ SAVED_GROUPS : "room_code in items (no FK)"
     ROOMS ||..o{ SEARCHES : "room_code in room_items / result (no FK)"
+    ROOM_CLASS_RULES |o..o{ ROOMS : "asio_class (no FK)"
 
     ROOMS {
         text code PK
@@ -72,7 +73,19 @@ erDiagram
         text asio_id UK "nullable"
         text asio_class "nullable"
         boolean restricted
+        boolean asio_restricted "nullable, #69"
+        enum complexity_override "nullable, admin"
+        boolean restricted_override "nullable, admin"
+        integer capacity_override "nullable, admin"
         boolean active
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    ROOM_CLASS_RULES {
+        text asio_class PK
+        enum complexity "nullable"
+        boolean restricted
+        boolean synced
         timestamptz created_at
         timestamptz updated_at
     }
@@ -116,7 +129,7 @@ erDiagram
     }
 ```
 
-`ROOM_SYNC_STATE` has no relation to the other tables: it describes the `rooms` table as a whole. Dotted lines are references inside `jsonb`. They are not foreign keys on purpose: groups and searches keep a room code even if the room is later removed from the catalogue, and the application validates codes on save.
+`ROOM_SYNC_STATE` has no relation to the other tables: it describes the `rooms` table as a whole. `ROOM_CLASS_RULES` joins `ROOMS` by `asio_class` in the view `rooms_effective` (4.10), without a foreign key: a room whose class has no rule reads as one without rules. Dotted lines are references inside `jsonb`. They are not foreign keys on purpose: groups and searches keep a room code even if the room is later removed from the catalogue, and the application validates codes on save.
 
 ## 4. Tables
 
@@ -134,10 +147,14 @@ Common to all tables: `created_at timestamptz not null default now()`, `updated_
 | `event_types` | `text[]` | not null | `'{}'` | Event types the room suits (**Unconfirmed**). Same element rules as `aliases`, 1–60 characters. |
 | `asio_id` | `text` | null | – | ASIO room id, unique. 1–64 characters, trimmed (**Unconfirmed** limit). Null for rooms the sync does not manage (seed `DEMO-`, hand-added) and for a renamed room's old row, which gives the id up (#54 Decisions: "New room, old inactive"). |
 | `asio_class` | `text` | null | – | ASIO room class ("Ressursi klass": ARV, AUD10-20, …, VÄLIS, ÜLD), written by the sync only (#69). 1–32 characters, trimmed (**Unconfirmed** limit); any class ASIO lists is accepted (#74: "Any class ASIO lists (Recommended)"). Null = unknown, e.g. seed `DEMO-` and hand-added rooms. |
-| `restricted` | `boolean` | not null | `false` | ASIO's "*": usage restrictions apply (#53). Written by the sync. |
+| `restricted` | `boolean` | not null | `false` | ASIO's "*" or the class's, as the sync last wrote it (#53, #68). Kept for compatibility; read `rooms_effective.restricted` (4.10). |
+| `asio_restricted` | `boolean` | null | – | The room's own "*" in ASIO (#69), written by the sync when its plan gives `asioRestricted`. Null = not stored yet (seed and hand-added rooms, and synced rooms until the backend sends it). |
+| `complexity_override` | `room_acquisition_complexity` | null | – | An admin's booking type for the room (#69, #74). Null = none. Never written by the sync. |
+| `restricted_override` | `boolean` | null | – | An admin's restriction for the room. Null = none. Cannot lift ASIO's own "*" (#74 Decisions: "Override, but ASIO's * stays"). Never written by the sync. |
+| `capacity_override` | `integer` | null | – | `capacity_override is null or capacity_override > 0`. An admin's capacity (#49 Decisions: "Admin only (Recommended)"). Null = none. Never written by the sync. |
 | `active` | `boolean` | not null | `true` | False when ASIO no longer lists the room (#53: "Keep, mark inactive"). Inactive rooms stay readable, because saved groups and searches may name them; the frontend filters (#55). |
 
-The sync (#54) writes `asio_id`, `capacity`, `restricted`, `active` and `asio_class`. The backend's plan also gives the class's default `complexity` (#68): ARV → `institute_permission`, NOU, RAK, SPE, ÜLD → `contact_owner`, AUD… → not written (#68 Decisions: "the suggestions are fine but leave them editable in the admin panel"). `restricted` is the room's own `*` or its class's. VÄLIS places are not synced ("Do not sync them"). An admin's per-room override wins over the class default ("Class default, per-room override wins (Recommended)"; columns in #69, panel in #73). The fields the team curates by hand, `aliases`, `event_types` and `bookable_for_teaching`, are never written by it (#53), and neither is `complexity` (see below). Admins edit the class rules and per-room overrides (#74); once #69 stores ASIO's own `*` (`asio_restricted`) and the overrides, effective values are computed when rooms are read, as `effectiveRoom` in `src/lib/rooms/effective.ts` defines (#74 Decisions: "Immediately", "Override, but ASIO's * stays", "Editable for all"). `apply_room_sync()` stores the class in `asio_class` (#69). It does not write the class's `complexity`: rule changes apply at read time (#74 Decisions: "Immediately"), so the complexity comes from the class rule when rooms are read, once #69's `room_class_rules` and view exist (`PLACEHOLDER(#69)`). A room new from ASIO gets the column defaults: `complexity = 'other'`, `bookable_for_teaching = false` (ASIO's room list does not give it), and empty `aliases` and `event_types` (**Unconfirmed**).
+The sync (#54) writes `asio_id`, `capacity`, `restricted`, `active` and `asio_class`. The backend's plan also gives the class's default `complexity` (#68): ARV → `institute_permission`, NOU, RAK, SPE, ÜLD → `contact_owner`, AUD… → not written (#68 Decisions: "the suggestions are fine but leave them editable in the admin panel"). `restricted` is the room's own `*` or its class's. VÄLIS places are not synced ("Do not sync them"). An admin's per-room override wins over the class default ("Class default, per-room override wins (Recommended)"; columns in #69, panel in #73). The fields the team curates by hand, `aliases`, `event_types` and `bookable_for_teaching`, are never written by it (#53), and neither is `complexity` (see below). Admins edit the class rules (`room_class_rules`) and the per-room overrides (#74); effective values are computed when rooms are read, in the view `rooms_effective` (4.10), as `effectiveRoom` in `src/lib/rooms/effective.ts` defines (#74 Decisions: "Immediately", "Override, but ASIO's * stays", "Editable for all"). `apply_room_sync()` stores the class in `asio_class` and the room's own "*" in `asio_restricted` (#69). It never writes `complexity` or the overrides: rule changes apply at read time (#74 Decisions: "Immediately"). A room new from ASIO gets the column defaults: `complexity = 'other'`, `bookable_for_teaching = false` (ASIO's room list does not give it), and empty `aliases` and `event_types` (**Unconfirmed**).
 
 Alias search: `aliases @> array['A-543']` uses the GIN index. Partial, case-insensitive search runs in the client over the small catalogue.
 
@@ -228,10 +245,11 @@ Row level security is on with no policies, and `anon` and `authenticated` have n
 
 Applies one sync, planned by the backend (`RoomSyncPlan` in `src/lib/rooms/plan.ts`, #54), in one transaction:
 
-1. `release`: codes whose `asio_id` becomes null (ids that moved between listed rooms).
-2. `deactivate`: `{ code, clearAsioId }`; `active = false`, and the id is cleared when ASIO now gives it to another code.
-3. `upserts`: `{ code, asioId, capacity (integer or null), restricted, asioClass? (text or null) }`, inserted or updated by `code` with `active = true`. Only `asio_id`, `capacity`, `restricted`, `active` and `asio_class` are written. `asioClass: null` clears the class; an upsert without the key keeps the stored class, and a new row gets null (#69, **Unconfirmed**). The plan's optional `complexity` is ignored (4.1).
-4. `room_sync_state.last_synced_at = p_synced_at where id` (not `last_attempt_at`). The `where id` was added by `20261202120000_fix_apply_room_sync_where.sql` (#67, see section 6).
+1. Every class an upsert names gets a `room_class_rules` row with the defaults (complexity none, not restricted, synced) unless it has one (#74: "Any class ASIO lists"); an existing rule is never changed.
+2. `release`: codes whose `asio_id` becomes null (ids that moved between listed rooms).
+3. `deactivate`: `{ code, clearAsioId }`; `active = false`, and the id is cleared when ASIO now gives it to another code.
+4. `upserts`: `{ code, asioId, capacity (integer or null), restricted, asioClass? (text or null), asioRestricted? (boolean) }`, inserted or updated by `code` with `active = true`. Only `asio_id`, `capacity`, `restricted`, `active`, `asio_class` and `asio_restricted` are written, never the overrides. `asioClass: null` clears the class; an upsert without `asioClass` or `asioRestricted` keeps the stored value, and a new row gets null (#69, **Unconfirmed**). The plan's optional `complexity` is ignored (4.1).
+5. `room_sync_state.last_synced_at = p_synced_at where id` (not `last_attempt_at`). The `where id` was added by `20261202120000_fix_apply_room_sync_where.sql` (#67, see section 6).
 
 Rows the plan does not name, such as the seed `DEMO-` rooms, stay as they are (#54 plan.ts: "Rows without an ASIO id are left alone"). **Unconfirmed:** a plan of the wrong shape, or a code or ASIO id twice in `upserts`, is rejected with an error; an unknown code in `release` or `deactivate` changes nothing; other keys such as `counts` are ignored; any failing row rolls the whole sync back. Same privileges as 4.6.
 
@@ -243,7 +261,7 @@ A few admins sign in with email and password (#72) to use the admin panel (#73).
 - **`is_admin() returns boolean`**: true when the caller's JWT has `app_metadata.role = 'admin'` and is not anonymous. `stable`, `security definer`, `set search_path = ''`. Executable by `anon`, `authenticated` and `service_role`, so policies can use it; the service role itself is not an admin. The role comes from the JWT, so a grant or revoke takes effect at the admin's next sign-in or token refresh (at most an hour, **Unconfirmed**).
 - **`set_semester_safe_until(p_safe_until timestamptz) returns void`** (#82): admins only (`insufficient_privilege` otherwise), `security definer`, `set search_path = ''`, `update … where id`. Null clears the date. Executable by `authenticated` only.
 - Every `security definer` function that writes for an admin checks `is_admin()` itself; a Server Action's check is not enough (#72, #87).
-- **Later:** the row level security for `room_class_rules` and the per-room overrides uses `is_admin()` when #69 adds them.
+- The class rules and per-room overrides (#69) are written by admins too: see 4.10.
 
 ### 4.9 Event type approval (#87)
 
@@ -257,6 +275,37 @@ All four functions are `security definer`, `set search_path = ''`, check `is_adm
 - `event_type_decisions() returns table (event_type text, decision text)`: the decided keys, for taking one back.
 
 Every `update` has `where id` (section 6).
+
+### 4.10 `room_class_rules`, the overrides and `rooms_effective` (#69)
+
+One rule per ASIO room class (#68, #74). A table of its own, not columns of `room_sync_state`: the rules are data with one row per class, not sync state (the database & quality role's decision).
+
+| Column | Type | Null | Default | Checks and notes |
+|---|---|---|---|---|
+| `asio_class` | `text` | PK | – | 1–32 characters, trimmed, the same form as `rooms.asio_class`. |
+| `complexity` | `room_acquisition_complexity` | null | – | Null = the class sets none; the room's hand-set `rooms.complexity` applies. |
+| `restricted` | `boolean` | not null | `false` | The class's rooms have usage restrictions. |
+| `synced` | `boolean` | not null | `true` | False: the class's places are not university rooms (VÄLIS, #68: "Do not sync them") and read as inactive. Editable for every class (#74: "Editable for all"). |
+
+The migration seeds #68's defaults with `on conflict do nothing`, so a changed rule is kept: ARV → `institute_permission`, restricted; NOU, RAK, SPE, ÜLD → `contact_owner`, restricted; VÄLIS → no complexity, restricted, not synced; AUD10-20 … AUDyle100 → no complexity, not restricted, synced. They match `DEFAULT_CLASS_RULES` in `src/lib/rooms/classes.ts`. `apply_room_sync()` adds any other class ASIO lists with the defaults (4.7).
+
+**View `rooms_effective`** (`security_invoker = true`, so the reader's row level security on `rooms` and `room_class_rules` applies). One row per room, `left join room_class_rules using (asio_class)`. A room without a class or rule gets `ruleFor`'s defaults: no complexity, not restricted, synced. It keeps the names of `rooms`, so a reader only changes the table name:
+
+- `capacity = coalesce(capacity_override, rooms.capacity)`
+- `complexity = coalesce(complexity_override, rule.complexity, rooms.complexity)`
+- `restricted = own_restricted or coalesce(restricted_override, rule.restricted, false)`
+- `active = rooms.active and coalesce(rule.synced, true)`
+- `own_restricted = coalesce(asio_restricted, rooms.restricted)`: where the sync has not stored ASIO's own "*" yet, the stored `restricted` stands in (hand-set for seed rows, ASIO's or the class's for synced ones), so no room reads as less restricted than before (**Unconfirmed**).
+- Also `asio_id`, `asio_class`, `bookable_for_teaching`, `aliases`, `event_types`, `created_at`, `updated_at`, and the sources for the admin panel: `asio_capacity`, `capacity_override`, `hand_complexity`, `complexity_override`, `restricted_override`, `listed` (= `rooms.active`, "ASIO lists it").
+
+`tests/db/room-class-rules.test.ts` checks the view against `effectiveRoom` for every combination of class (with complexity and restriction, without, not synced, no rule, none), own "*" (true, false, not stored), stored `restricted`, `active` and both overrides, before and after a rule change.
+
+**Admin writes.** `rooms` stays read-only for clients. Two `security definer` functions with `set search_path = ''` check `is_admin()` themselves (`insufficient_privilege` "admins only" otherwise), are executable by `authenticated` only, and answer false when no room has the code:
+
+- `set_room_overrides(p_code text, p_complexity room_acquisition_complexity, p_restricted boolean) returns boolean`: sets both overrides; null clears one. Backend: `AdminStore.setRoomOverrides()`.
+- `set_room_capacity(p_code text, p_capacity integer) returns boolean`: sets or clears `capacity_override` (> 0, else the check fails). Backend: `AdminStore.setRoomCapacity()`.
+
+Admins change a rule with a plain `update room_class_rules set complexity, restricted, synced where asio_class = …` under row level security (see section 6); 0 rows updated means no such class. Backend: `AdminStore.saveClassRule()`.
 
 ## 5. JSON shapes
 
@@ -407,7 +456,9 @@ The database only checks that `result` is a JSON object; its content belongs to 
 
 | Table | `authenticated` privileges | Policies |
 |---|---|---|
-| `rooms` | `select` | Everyone signed in can read, inactive rooms too. No insert, update or delete from clients. |
+| `rooms` | `select` | Everyone signed in can read, inactive rooms too. No insert, update or delete from clients; admins write the overrides only through `set_room_overrides()` and `set_room_capacity()` (4.10). |
+| `rooms_effective` (view) | `select` | `security_invoker`: the policies of `rooms` and `room_class_rules` apply. `anon` has no access. |
+| `room_class_rules` | `select`, `update (complexity, restricted, synced)` | Select: everyone signed in. Update: `using` and `with check` `(select is_admin())`. No insert or delete from clients: rows come from the migration's seed and `apply_room_sync()`. |
 | `room_sync_state` | none | RLS on, no policies. Only the service role, through the functions in 4.6 and 4.7; admins write `semester_safe_until` through `set_semester_safe_until()` (4.8) and the event type decisions through the functions in 4.9; everyone reads `semester_safe_until` through `get_semester_safe_until()`. |
 | `saved_groups` | `select`, `insert`, `update (name, items)`, `delete` | All four: `owner_id = (select auth.uid())`. Another user's rows are invisible and unchangeable. |
 | `searches` | `select`, `insert`, `update (name)`, `delete` | All four: owner only. The insert check also requires `status = 'pending'`, `result is null`, `error is null`, so a client cannot fake a result. `status`, `result`, `error` are changed by the server code with the service role; `started_at` only by its trigger (4.3). |
