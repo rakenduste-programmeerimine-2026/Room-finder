@@ -135,7 +135,10 @@ function madeUpResult(input: SearchInput): SearchResult {
           conflicts: [{ start: later(range.start, 15), end: later(end, 15) }],
         }]
       : [],
-    warnings: range.start >= NEXT_SEMESTER ? ["next_semester"] : [],
+    // The search's rule (#20, #83): any range of any period that ends after the warning date.
+    warnings: input.timeWindows.some((p) => p.days.some((d) => d.ranges.some((r) => r.end > NEXT_SEMESTER)))
+      ? ["next_semester"]
+      : [],
   };
 }
 
