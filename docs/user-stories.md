@@ -131,6 +131,9 @@ Acceptance criteria:
 - Given 1 or 200 curricula and a valid name, when I save, then it is saved; given 0 curricula, or a name that is invalid or taken, then I stay in the editor with an error toast and my changes.
 - Given the save request fails, when I save, then I stay in the editor with an error toast and my changes.
 - Given unsaved changes, when I cancel, then the saved group is unchanged.
+- Given a chosen curriculum, when I type at least 3 characters of a course code or name in "Otsi ainet koodi või nime järgi" and stop for 400 ms, then up to 50 courses from ASIO are listed, and "Lisa" adds one at the end of that curriculum's courses (#79, #48).
+- Given fewer than 3 or more than 64 characters, then nothing is asked; given an answer to an older text, then it is ignored; given the search fails, then an error toast shows the backend's message (#79).
+- Given a chosen course, when I press its ×, then it is removed; with no course left, the whole curriculum counts (#79).
 - Given a curriculum with no courses chosen, when the search is sent, then the whole curriculum counts.
 - Given no curricula, when I search, then the search runs (1.3 is optional).
 
