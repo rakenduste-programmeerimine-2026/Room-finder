@@ -7,12 +7,14 @@ import { curriculumGroupsContract } from "./contracts/curriculum-groups.contract
 import { eventTypesContract } from "./contracts/event-types.contract";
 import { roomGroupsContract } from "./contracts/room-groups.contract";
 import { roomsContract } from "./contracts/rooms.contract";
+import { roomSyncContract } from "./contracts/room-sync.contract";
 import { searchesContract } from "./contracts/searches.contract";
 import { semesterContract } from "./contracts/semester.contract";
 import { createStubBackend } from "./stubs";
 
 semesterContract(() => createStubBackend().semester);
 roomsContract(() => createStubBackend().rooms);
+roomSyncContract(() => createStubBackend().roomSync);
 roomGroupsContract(() => createStubBackend().roomGroups);
 eventTypesContract(() => createStubBackend().eventTypes);
 searchesContract(() => createStubBackend().searches, { pause: 0 });
@@ -25,6 +27,16 @@ describe("stub backend", () => {
     const { curricula } = createStubBackend();
     expect((await curricula.searchCourses("  Demo   STATISTIKA ")).map((c) => c.name)).toEqual(["Demo statistika"]);
     expect(await curricula.searchCourses("zz")).toEqual([]);
+  });
+
+  it("refreshes the room list once, then refuses until the next day (PLACEHOLDER #94)", async () => {
+    const { roomSync } = createStubBackend();
+    expect(await roomSync.state()).toEqual({ lastSyncedAt: "2026-11-30T06:00:00Z", nextRefreshAt: null });
+    const first = await roomSync.refresh();
+    expect(first.refreshed).toBe(true);
+    const second = await roomSync.refresh();
+    expect(second).toEqual({ ...first, refreshed: false });
+    expect(Date.parse(second.nextRefreshAt!) - Date.parse(second.lastSyncedAt!)).toBe(24 * 60 * 60 * 1000);
   });
 
   it("hands out copies, so the caller cannot change the store", async () => {
