@@ -32,6 +32,9 @@ export function createRoomsAdapter(client: () => Client): Rooms {
         eventTypes: room.event_types,
         restricted: room.restricted,
         active: room.active,
+        // PLACEHOLDER(#69): the class and the note are not stored yet.
+        asioClass: null,
+        note: null,
       }));
     },
   };

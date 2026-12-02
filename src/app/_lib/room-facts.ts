@@ -1,0 +1,49 @@
+/**
+ * What a room's code and ASIO class say about it, and how to book it (#71). The source is
+ * `docs/asio/room-classes.md`: what ASIO and the booking guides say, read on 2026-12-01.
+ */
+
+/** Seen: A, M and N. Our understanding: S, T and V (the campus buildings). Li12 and ELU are not known. */
+const BUILDINGS: Record<string, string> = { A: "Astra", M: "Mare", N: "Nova", S: "Silva", T: "Terra", V: "Vita" };
+
+/** The building a room code starts with ("A-002" → "Astra"), or null if it is not known. */
+export function buildingOf(code: string): string | null {
+  const dash = code.indexOf("-");
+  return dash > 0 ? (BUILDINGS[code.slice(0, dash)] ?? null) : null;
+}
+
+/** ASIO's legend for its room classes ("Ressursi klass"), in the singular. */
+const CLASSES: Record<string, string> = {
+  ARV: "arvutiklass",
+  AUDyle100: "auditoorium üle 100 koha",
+  NOU: "nõupidamisruum",
+  RAK: "Rakvere kolledž",
+  SPE: "spetsiaalotstarbeline ruum",
+  VÄLIS: "ülikooliväline tegevuskoht",
+  ÜLD: "üldruum",
+};
+
+/** A room class in words ("AUD31-40" → "auditoorium 31–40 kohta"); an unknown class as ASIO writes it. */
+export function classWords(asioClass: string): string {
+  const band = /^AUD(\d+)-(\d+)$/.exec(asioClass);
+  return band ? `auditoorium ${band[1]}–${band[2]} kohta` : (CLASSES[asioClass] ?? asioClass);
+}
+
+/** The ASIO manual, 3.1: a room in special use. */
+export const RESTRICTED_HINT = "Erikasutuses ruum: enne broneerimist küsi, kas aeg sobib.";
+
+/** Whom to ask: the ASIO manual, 2.2.3. */
+export const BOOKING_ROUTES = [
+  "Õppetöö: instituudi õppenõustaja.",
+  "Instituudi muu üritus: instituudi sekretariaat.",
+  "Muu üritus: ülikooli konverentsikeskus.",
+];
+
+/** The student union's room booking guide, for its own units. */
+export const STUDENT_UNION_RULES = [
+  "Broneeri üliõpilasesinduse vormiga vähemalt 3 tööpäeva enne üritust; kontrolli enne mASIOst, et ruum on vaba.",
+  "Tehnikat küsi samuti vähemalt 3 tööpäeva ette.",
+  "Kirjelda üritust täpselt: „koosviibimine“ ei sobi.",
+  "Mitu kuupäeva samas ruumis: üks vorm, kuupäevad kommentaari.",
+  "Vita pallisaal: lepi enne kokku spordiklubiga. Astra aatrium õhtul: kõigi instituutide haldusjuhtide nõusolek.",
+];
