@@ -36,7 +36,7 @@ Use the latest stable versions.
 ## Domain rules
 
 - **UTC only.** Store times as `timestamptz`, compute in UTC, and run tests and CI with `TZ=UTC`. Local time (Europe/Tallinn) appears only at two boundaries: the user interface and the ASIO adapter (`src/lib/asio/`), which reads Tallinn-local pages and weeks. Convert at those boundaries.
-- **No user accounts.** Users are identified by Supabase anonymous sign-in (`ensureAnonymousSession` in `src/lib/supabase/`). Restrict data access with row level security on `auth.uid()`.
+- **No user accounts.** Users are identified by Supabase anonymous sign-in (`ensureAnonymousSession` in `src/lib/supabase/`). Restrict data access with row level security on `auth.uid()`. The one exception: a few admins sign in with Supabase email to edit the room class rules and room overrides (#68, #72); only users on the admins list get admin rights, enforced by row level security.
 
 ## Architecture
 

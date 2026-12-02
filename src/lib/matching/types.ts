@@ -84,6 +84,7 @@ export type MatchClash = {
 export type MatchResult = { best: MatchBest | null; clashes: MatchClash[] };
 
 export type MatchErrorCode =
+  /** No longer raised: days may be any interval (#31 Decisions). Kept until #23's messages drop it. */
   | "day_too_long"
   | "too_many_starts"
   | "too_many_weeks"

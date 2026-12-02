@@ -99,3 +99,32 @@ export function parseRoomList(html: string): AsioRoom[] {
   if (rooms.size === 0) throw layout("no rooms in the room list");
   return [...rooms.values()];
 }
+
+/** ASIO's room class filter links ("Ressursi klass"): `laji=<class>||%`, without a room id. */
+const ROOM_CLASS = /[?&]laji=(?!%25)([^"&]+?)%7C%7C%25&(?:amp;)?guest=[^"]*"\s*>([^<]+)<\/a>/g;
+
+/** One of ASIO's room classes (#68): its name ("ARV", "ÜLD") and the value of its `laji` URL parameter. */
+export type AsioRoomClass = { name: string; param: string };
+
+/**
+ * The room classes a room-list page links to, in page order (#68,
+ * `docs/asio/room-classes.md`). "Kõik ruumid" (all rooms) is not a class.
+ */
+export function parseRoomClasses(html: string): AsioRoomClass[] {
+  const classes = new Map<string, AsioRoomClass>();
+  for (const [, param, text] of html.matchAll(ROOM_CLASS)) {
+    const name = text.replace(/&nbsp;/g, " ").trim();
+    if (!classes.has(name)) classes.set(name, { name, param });
+  }
+  return [...classes.values()];
+}
+
+/**
+ * The ids of the rooms a class's room-list page lists (#68). A class may list
+ * none (RAK did on 2026-12-01), so an empty page is fine as long as it is a
+ * room-list page, which its class links show.
+ */
+export function parseRoomClassPage(html: string): string[] {
+  if (parseRoomClasses(html).length === 0) throw layout("no room class links on a room class page");
+  return [...new Set([...html.matchAll(ROOM)].map(([, id]) => id))];
+}

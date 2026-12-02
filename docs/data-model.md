@@ -134,7 +134,7 @@ Common to all tables: `created_at timestamptz not null default now()`, `updated_
 | `restricted` | `boolean` | not null | `false` | ASIO's "*": usage restrictions apply (#53). Written by the sync. |
 | `active` | `boolean` | not null | `true` | False when ASIO no longer lists the room (#53: "Keep, mark inactive"). Inactive rooms stay readable, because saved groups and searches may name them; the frontend filters (#55). |
 
-The sync (#54) writes only `asio_id`, `capacity`, `restricted` and `active`. The fields the team curates by hand, `aliases`, `complexity`, `event_types` and `bookable_for_teaching`, are never written by it (#53). A room new from ASIO gets the column defaults: `complexity = 'other'`, `bookable_for_teaching = false` (ASIO's room list does not give it), and empty `aliases` and `event_types` (**Unconfirmed**).
+The sync (#54) writes `asio_id`, `capacity`, `restricted` and `active`, and from ASIO's room class (#68) the class and its default `complexity`: ARV → `institute_permission`, NOU, RAK, SPE, ÜLD → `contact_owner`, AUD… → not written (#68 Decisions: "the suggestions are fine but leave them editable in the admin panel"). `restricted` is the room's own `*` or its class's. VÄLIS places are not synced ("Do not sync them"). An admin's per-room override wins over the class default ("Class default, per-room override wins (Recommended)"; columns in #69, panel in #73). The fields the team curates by hand, `aliases`, `event_types` and `bookable_for_teaching`, are never written by it (#53); `complexity` is written only by a class rule. Until #69 adds `rooms.asio_class` and extends `apply_room_sync()`, the class and the complexity are computed but not stored (`PLACEHOLDER(#69)`). A room new from ASIO gets the column defaults: `complexity = 'other'`, `bookable_for_teaching = false` (ASIO's room list does not give it), and empty `aliases` and `event_types` (**Unconfirmed**).
 
 Alias search: `aliases @> array['A-543']` uses the GIN index. Partial, case-insensitive search runs in the client over the small catalogue.
 
@@ -224,7 +224,7 @@ Applies one sync, planned by the backend (`RoomSyncPlan` in `src/lib/rooms/plan.
 1. `release`: codes whose `asio_id` becomes null (ids that moved between listed rooms).
 2. `deactivate`: `{ code, clearAsioId }`; `active = false`, and the id is cleared when ASIO now gives it to another code.
 3. `upserts`: `{ code, asioId, capacity (integer or null), restricted }`, inserted or updated by `code` with `active = true`. Only `asio_id`, `capacity`, `restricted` and `active` are written.
-4. `room_sync_state.last_synced_at = p_synced_at` (not `last_attempt_at`).
+4. `room_sync_state.last_synced_at = p_synced_at where id` (not `last_attempt_at`). The `where id` was added by `20261202120000_fix_apply_room_sync_where.sql` (#67, see section 6).
 
 Rows the plan does not name, such as the seed `DEMO-` rooms, stay as they are (#54 plan.ts: "Rows without an ASIO id are left alone"). **Unconfirmed:** a plan of the wrong shape, or a code or ASIO id twice in `upserts`, is rejected with an error; an unknown code in `release` or `deactivate` changes nothing; other keys such as `counts` are ignored; any failing row rolls the whole sync back. Same privileges as 4.6.
 
@@ -325,7 +325,7 @@ type TimeWindows = Period[];
 ]
 ```
 
-A "day" is the user's local (Europe/Tallinn) day expressed in UTC, so 1 December in winter is `2026-11-30T22:00:00Z` to `2026-12-01T22:00:00Z`; the frontend converts at the display boundary. Without slots the backend generates candidates of `duration_minutes` inside each range.
+A "day" may be any interval inside its period (#31 Decisions: "Any interval"). The manual tool and the `date,start,end` CSV write the user's local (Europe/Tallinn) day expressed in UTC, so 1 December in winter is `2026-11-30T22:00:00Z` to `2026-12-01T22:00:00Z`; the frontend converts at the display boundary. The matching does not use days as a unit: its free time is the union of all ranges, so overlapping or touching ranges of different days join (#31 Decisions: "do not use days internally use intervals", "Join overlapping days"). The order of periods, days and ranges is the preference (#26), and the CSV check keeps the file order (#31). Without slots the backend generates candidates of `duration_minutes` inside each range.
 
 Rules and who checks them:
 
@@ -384,6 +384,8 @@ The database only checks that `result` is a JSON object; its content belongs to 
 
 `event_type_popularity()` is `security definer` so it can count across all users, and it returns only aggregates (section 4.4). It is the only way to see anything derived from other users' searches. `claim_room_sync_attempt()`, `get_room_sync_state()` and `apply_room_sync()` are `security definer` too, but only the service role may execute them (4.6, 4.7).
 
+**Rule: every `UPDATE` and `DELETE` in a function has a `WHERE` (#67).** Supabase loads the `safeupdate` extension for API (PostgREST) requests. It refuses an `UPDATE` or `DELETE` without a `WHERE` of its own, also inside a function called through `rpc`. A `WHERE` only in a subquery does not count. For a one-row table, write `where id`. PGlite cannot load `safeupdate`, so `tests/db/safeupdate.test.ts` scans the source of every `public` function after all migrations and fails on such a statement. Plain statements in migrations are not affected, because `db push` does not go through the API.
+
 ## 7. Data sources
 
 | Data | Source |
@@ -408,7 +410,7 @@ The database only checks that `result` is a JSON object; its content belongs to 
 | # | Question | Working assumption (**Unconfirmed**) | Who answers |
 |---|---|---|---|
 | Q1 | What are the four nested interval levels? | period → day → range → slot (each a real interval). Issue #6 proposed search → day → range → candidate slot; the search row has no interval of its own, so a period level replaces it. | Backend |
-| Q2 | CSV columns | One row = one range: `date,start,end` in UTC ISO 8601 (issue #6); optional fourth/fifth columns `slot_start,slot_end`. The backend groups rows into periods and days. | Backend |
+| Q2 | CSV columns | **Answered (#31):** "UTC only", "Excel-friendly (Recommended)", "accept both and make it possible to add more later if needed". Two formats, chosen by the header (`src/lib/csv/formats.ts`): `date,start,end` (or `kuupäev,algus,lõpp`), one range per row with a UTC date and times such as `08:00:00Z`, all rows one `csv` period of Tallinn days; and `period_start,period_end,day_start,day_end,range_start,range_end` ("Parents repeated per row (Recommended)"), full UTC instants, each level inside the one above. `,` or `;`; UTF-8 or Windows-1257. **Unconfirmed (#31):** no slot columns yet. | Backend |
 | Q3 | Default complexity weights and meaning | 1 = no penalty, 0 = excluded (#22); values in 5.3; one weight per class per search, no per-room override. | Backend |
 | Q4 | Are `rooms.event_types` needed? | Yes, to link a room to suitable event types and to seed the popularity list; can be dropped if unused. | Backend |
 | Q5 | Source of semester dates for the next-semester warning | Code constant or environment variable `PLACEHOLDER(#20)`, or read from ASIO. Not a table. Today there are three placeholder copies (#23, the UI stub, #54); #20 gives one source. | Backend |
@@ -452,4 +454,4 @@ Reported, not silently overridden (Standing rule 1):
 | #28 curricula, courses and curriculum groups (database) | Closed by this PR, partly; close the catalogue part as "not planned" | Curriculum groups are `saved_groups` with `kind = 'curriculum'`; the catalogue tables are not built (Q6). The original task list named #30, which is a backend issue; #28 is the matching database issue. |
 | #29 CSV storage bucket | Close as "not planned" | The raw CSV is not kept. If the backend needs it later, reopen. |
 | #30 curricula and course selection (backend) | Stays open | Backend work; its "Depends on #28" becomes "Depends on this PR". |
-| #31 parse CSV into time windows (backend) | Stays open; drop "Depends on #29" | It writes `searches.time_windows` and `csv_filename`. |
+| #31 parse CSV into time windows (backend) | Stays open; drop "Depends on #29" | It checks the file and returns its `csv` period (`POST /api/csv/check`, #31 Decisions); the search (#23) writes `searches.time_windows` and `csv_filename`. |
