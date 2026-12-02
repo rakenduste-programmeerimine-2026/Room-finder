@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "react-toastify";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Admin } from "@/app/_ports/admin";
 import { AdminContext } from "@/app/_ports/admin-context";
 import { createStubAdmin } from "@/app/_ports/admin-stub";
@@ -29,20 +29,27 @@ const section = (name: string) => within(screen.getByRole("region", { name }));
 const roomRow = (code: string) => screen.getByRole("button", { name: `Salvesta ${code}` }).closest("li") as HTMLElement;
 
 describe("AdminPanel", () => {
-  it.each([
-    ["unavailable", "Admini sisselogimine pole veel valmis, seega paneel on suletud."],
-    ["no_access", "Sul pole administraatori õigusi."],
-  ] as const)("stays closed when access is %s", async (access, text) => {
-    admin.access = async () => access;
-    renderPanel();
-    expect(await screen.findByText(text)).toBeInTheDocument();
-    expect(screen.queryByRole("region")).not.toBeInTheDocument();
-  });
+  it.each(["Administraatori tööriistad ei ole veel seadistatud.", "Selleks on vaja administraatori õigusi."])(
+    "stays closed with the backend's reason: %s",
+    async (reason) => {
+      admin.access = async () => ({ open: false, reason });
+      renderPanel();
+      expect(await screen.findByText(reason)).toBeInTheDocument();
+      expect(screen.queryByRole("region")).not.toBeInTheDocument();
+    },
+  );
 
   it("stays closed when access cannot be checked", async () => {
     admin.access = () => Promise.reject(new Error("võrk"));
     renderPanel();
     expect(await screen.findByText("Ligipääsu ei õnnestunud kontrollida. Laadi leht uuesti.")).toBeInTheDocument();
+  });
+
+  it("says so when a section cannot be read, instead of loading for good", async () => {
+    admin.eventTypeQueue = () => Promise.reject(new Error("võrk"));
+    renderPanel();
+    const queue = within(await screen.findByRole("region", { name: "Uued ürituse tüübid" }));
+    expect(await queue.findByText("Laadimine ebaõnnestus.")).toBeInTheDocument();
   });
 
   it("opens the four sections for an admin", async () => {
@@ -93,6 +100,15 @@ describe("Rooms", () => {
     expect(toast.success).toHaveBeenCalledWith("Ruum DEMO-302 on salvestatud.");
     expect(await within(roomRow("DEMO-302")).findByText(/45 kohta/)).toBeInTheDocument();
     expect(roomRow("DEMO-302")).not.toHaveTextContent("kehtivad kasutuspiirangud");
+    expect(within(roomRow("DEMO-302")).getByLabelText("Mahutavus")).toHaveFocus(); // the row moved down
+  });
+
+  it("says that searches leave out a room whose class is not synced", async () => {
+    await admin.saveClassRule("ÜLD", { complexity: null, restricted: true, synced: false });
+    renderPanel();
+    await screen.findByText(/^Leitud 7 ruumi/);
+    expect(roomRow("DEMO-401")).toHaveTextContent("otsingus ei kasutata");
+    expect(roomRow("DEMO-101")).not.toHaveTextContent("otsingus ei kasutata");
   });
 
   it("says that ASIO's * stays on a room that has it", async () => {
@@ -125,6 +141,7 @@ describe("Class rules", () => {
     await user.click(button);
     expect(save).toHaveBeenCalledWith("VÄLIS", { complexity: "other", restricted: true, synced: true });
     expect(toast.success).toHaveBeenCalledWith("Klassi VÄLIS reegel on salvestatud.");
+    expect(rules.getByLabelText("VÄLIS: broneerimise viis")).toHaveFocus();
   });
 });
 
@@ -134,9 +151,10 @@ describe("Event types", () => {
     const user = renderPanel();
     await user.click(await screen.findByRole("button", { name: "Kinnita õpituba" }));
     expect(screen.getByText("Kinnitad tüübi „õpituba“: seda hakatakse kõigile soovitama.")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Loobu" }));
+    expect(screen.getByRole("button", { name: "Loobu" })).toHaveFocus(); // the safe choice
+    await user.keyboard("{Enter}");
     expect(decide).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Kinnita õpituba" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Kinnita õpituba" })).toHaveFocus();
   });
 
   it("rejects a type after the second click, and the queue empties", async () => {
@@ -149,10 +167,39 @@ describe("Event types", () => {
     }
     expect(await screen.findByText("Järjekord on tühi.")).toBeInTheDocument();
     expect(toast.success).toHaveBeenCalledWith("Tüüp „häkaton“ on tagasi lükatud.");
+    expect(screen.getByRole("heading", { name: "Uued ürituse tüübid" })).toHaveFocus();
   });
 });
 
 describe("Warning date", () => {
+  // 2 December 2026, 12:00 in Tallinn. Only Date is faked, so promises and user events run as usual.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-02T10:00:00Z"));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it.each([
+    ["2026-12-02T10:00:00Z", "2026-12-02", false], // today: the backend would not use it
+    ["2026-12-02T10:00:00Z", "2026-12-03", true], // tomorrow
+    ["2026-12-02T21:59:59Z", "2026-12-03", true], // a second before Tallinn midnight
+    ["2026-12-02T22:00:00Z", "2026-12-03", false], // at Tallinn midnight, 3 December is today
+  ])("at %s takes %s: %s", async (now, date, ok) => {
+    vi.setSystemTime(new Date(now));
+    const user = renderPanel();
+    const field = await screen.findByLabelText("Hoiatus alates");
+    await user.type(field, date);
+    expect(field).toHaveAttribute("aria-invalid", String(!ok));
+    expect(screen.getByRole("button", { name: "Salvesta kuupäev" })).toHaveProperty("disabled", !ok);
+    if (!ok) expect(screen.getByText("Vali päev pärast tänast.")).toBeInTheDocument();
+  });
+
+  it("says that a saved date that has come is no longer used", async () => {
+    await admin.setWarnFrom("2026-11-30T22:00:00Z");
+    renderPanel();
+    expect(await screen.findByText("Kuupäev 1. detsember 2026 on möödas: kehtib vaikereegel.")).toBeInTheDocument();
+  });
+
   it.each([
     ["2027-01-15", "2027-01-14T22:00:00Z"], // winter: UTC+2
     ["2027-07-01", "2027-06-30T21:00:00Z"], // summer: UTC+3
@@ -166,6 +213,7 @@ describe("Warning date", () => {
     await user.click(screen.getByRole("button", { name: "Salvesta kuupäev" }));
     expect(set).toHaveBeenCalledWith(instant);
     expect(await screen.findByText(/^Praegu: hoiatus alates/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Järgmise poolaasta hoiatus" })).toHaveFocus();
   });
 
   it("shows the saved date and clears it", async () => {

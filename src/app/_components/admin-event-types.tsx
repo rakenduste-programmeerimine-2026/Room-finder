@@ -1,10 +1,10 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { count } from "@/app/_lib/format";
 import type { Admin, EventTypeDecision } from "@/app/_ports/admin";
 import { useAdmin } from "@/app/_ports/admin-context";
-import { adminCard, adminHeading, adminSave, useAdminData } from "./admin-data";
+import { adminCard, adminHeading, adminSave, loadingText, useAdminData } from "./admin-data";
 import { ghostButton, helper, primaryButton } from "./styles";
 
 const readQueue = (admin: Admin) => admin.eventTypeQueue();
@@ -28,6 +28,23 @@ export function AdminEventTypes() {
   const [asking, setAsking] = useState<{ eventType: string; decision: EventTypeDecision } | null>(null);
   const [pending, setPending] = useState(false);
   const id = useId();
+  const section = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  /** Where focus goes once the buttons it was on are gone: a button's label, or the heading. */
+  const focusNext = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (asking) return section.current?.querySelector<HTMLButtonElement>("[data-cancel]")?.focus();
+    const target = focusNext.current;
+    focusNext.current = null;
+    if (target === "heading") heading.current?.focus();
+    else if (target) section.current?.querySelector<HTMLButtonElement>(`button[aria-label="${CSS.escape(target)}"]`)?.focus();
+  }, [asking, queue]);
+
+  function ask(eventType: string, decision: EventTypeDecision, label: string) {
+    focusNext.current = label;
+    setAsking({ eventType, decision });
+  }
 
   async function decide() {
     if (!asking) return;
@@ -35,16 +52,17 @@ export function AdminEventTypes() {
     const { eventType, decision } = asking;
     const saved = await adminSave(() => admin.decideEventType(eventType, decision), DONE[decision](eventType));
     setPending(false);
+    if (saved) focusNext.current = "heading"; // the type leaves the list
     setAsking(null);
     if (saved) reload();
   }
 
   return (
-    <section aria-labelledby={`${id}-heading`} className={adminCard}>
-      <h2 id={`${id}-heading`} className={adminHeading}>Uued ürituse tüübid</h2>
+    <section ref={section} aria-labelledby={`${id}-heading`} className={adminCard}>
+      <h2 ref={heading} id={`${id}-heading`} tabIndex={-1} className={adminHeading}>Uued ürituse tüübid</h2>
       <p className={helper}>Tüüp, mida on kasutanud vähemalt 2 kasutajat, ootab otsust. Otsust ei saa tagasi võtta.</p>
-      {queue === null ? (
-        <p role="status" className={helper}>Laadin järjekorda…</p>
+      {queue === null || queue === "failed" ? (
+        <p role="status" className={helper}>{loadingText(queue, "Laadin järjekorda…")}</p>
       ) : queue.length === 0 ? (
         <p className="text-sm">Järjekord on tühi.</p>
       ) : (
@@ -60,16 +78,16 @@ export function AdminEventTypes() {
                   <button type="button" onClick={decide} disabled={pending} className={primaryButton}>
                     {pending ? "Salvestan…" : asking.decision === "approved" ? "Jah, kinnita" : "Jah, lükka tagasi"}
                   </button>
-                  <button type="button" onClick={() => setAsking(null)} disabled={pending} className={ghostButton}>
+                  <button type="button" data-cancel onClick={() => setAsking(null)} disabled={pending} className={ghostButton}>
                     Loobu
                   </button>
                 </div>
               ) : (
                 <div className="flex gap-2">
-                  <button type="button" onClick={() => setAsking({ eventType, decision: "approved" })} aria-label={`Kinnita ${eventType}`} className={ghostButton}>
+                  <button type="button" onClick={() => ask(eventType, "approved", `Kinnita ${eventType}`)} aria-label={`Kinnita ${eventType}`} className={ghostButton}>
                     Kinnita
                   </button>
-                  <button type="button" onClick={() => setAsking({ eventType, decision: "rejected" })} aria-label={`Lükka tagasi ${eventType}`} className={ghostButton}>
+                  <button type="button" onClick={() => ask(eventType, "rejected", `Lükka tagasi ${eventType}`)} aria-label={`Lükka tagasi ${eventType}`} className={ghostButton}>
                     Lükka tagasi
                   </button>
                 </div>

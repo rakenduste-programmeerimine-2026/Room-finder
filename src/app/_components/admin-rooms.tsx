@@ -1,12 +1,12 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { parseCapacity } from "@/app/_lib/admin";
 import { COMPLEXITY_LABELS, COMPLEXITY_ORDER } from "@/app/_lib/complexity";
 import type { Admin, AdminRoom } from "@/app/_ports/admin";
 import { useAdmin } from "@/app/_ports/admin-context";
 import type { Complexity } from "@/app/_ports/ports";
-import { adminCard, adminHeading, adminSave, useAdminData } from "./admin-data";
+import { adminCard, adminHeading, adminSave, loadingText, useAdminData } from "./admin-data";
 import { error, field, helper, label, primaryButton } from "./styles";
 
 const SHOWN = 20;
@@ -22,7 +22,7 @@ export function AdminRooms() {
   const [query, setQuery] = useState("");
   const id = useId();
   const wanted = query.trim().toLocaleLowerCase("et");
-  const found = (rooms ?? []).filter((r) => r.code.toLocaleLowerCase("et").includes(wanted)).sort(order);
+  const found = (rooms === null || rooms === "failed" ? [] : rooms).filter((r) => r.code.toLocaleLowerCase("et").includes(wanted)).sort(order);
 
   return (
     <section aria-labelledby={`${id}-heading`} className={adminCard}>
@@ -32,8 +32,8 @@ export function AdminRooms() {
         <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} className={field} />
       </label>
       <p role="status" className={helper}>
-        {rooms === null
-          ? "Laadin ruume…"
+        {rooms === null || rooms === "failed"
+          ? loadingText(rooms, "Laadin ruume…")
           : `Leitud ${found.length} ruumi${found.length > SHOWN ? `, näitan esimest ${SHOWN}` : ""}. Teadmata mahutavusega ruumid on eespool.`}
       </p>
       <ul className="flex flex-col gap-3">
@@ -54,6 +54,7 @@ function AdminRoomRow({ room, onSaved }: { room: AdminRoom; onSaved: () => void 
   const [complexity, setComplexity] = useState<Complexity | "">(room.complexityOverride ?? "");
   const [restricted, setRestricted] = useState(restrictedValue(room.restrictedOverride));
   const [pending, setPending] = useState(false);
+  const capacityField = useRef<HTMLInputElement>(null);
 
   const capacity = parseCapacity(capacityText);
   const capacityChanged = capacity.ok && capacity.capacity !== room.capacityOverride;
@@ -67,7 +68,9 @@ function AdminRoomRow({ room, onSaved }: { room: AdminRoom; onSaved: () => void 
       if (overridesChanged) await admin.setRoomOverrides(room.code, overrides);
     }, `Ruum ${room.code} on salvestatud.`);
     setPending(false);
-    if (saved) onSaved();
+    if (!saved) return;
+    onSaved();
+    capacityField.current?.focus(); // the button turns off, and the row may move: keep the place
   }
 
   return (
@@ -80,13 +83,14 @@ function AdminRoomRow({ room, onSaved }: { room: AdminRoom; onSaved: () => void 
         {" · "}
         {COMPLEXITY_LABELS[room.complexity]}
         {room.restricted && " · kehtivad kasutuspiirangud"}
-        {!room.active && " · ei sünkroonita"}
+        {!room.active && " · otsingus ei kasutata"}
       </p>
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="flex flex-col gap-1">
           <label className="flex flex-col gap-1">
             <span className={label}>Mahutavus</span>
             <input
+            ref={capacityField}
             inputMode="numeric"
             value={capacityText}
             onChange={(e) => setCapacityText(e.target.value)}
