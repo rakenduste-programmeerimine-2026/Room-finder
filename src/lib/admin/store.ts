@@ -56,7 +56,8 @@ export interface AdminStore {
   classRules(): Promise<Record<string, ClassRule>>;
   /**
    * Saves a class's rule; its rooms follow at once, since rooms are read through `effectiveRoom`
-   * (#74 Decisions: "Immediately"). False when ASIO lists no such class.
+   * (#74 Decisions: "Immediately"). That holds once #69's read-time view exists; until then a
+   * changed rule reaches the rooms at the next sync. False when ASIO lists no such class.
    */
   saveClassRule(asioClass: string, rule: ClassRule): Promise<boolean>;
   /** Sets or clears a room's overrides. False when no room has this code. */

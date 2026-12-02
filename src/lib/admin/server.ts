@@ -103,8 +103,9 @@ export function handleClassRules(deps: AdminDeps): Promise<AdminResult<{ rules: 
 }
 
 /**
- * Saves a class's rule; its rooms follow at once (#74 Decisions: "Immediately"). Syncing can be
- * turned on or off for any class, VÄLIS included ("Editable for all").
+ * Saves a class's rule; its rooms follow at once (#74 Decisions: "Immediately") once #69's
+ * read-time view exists, and at the next sync until then. Syncing can be turned on or off for any
+ * class, VÄLIS included ("Editable for all").
  */
 export function handleSaveClassRule(deps: AdminDeps, asioClass: unknown, rule: unknown): Promise<AdminResult> {
   return asAdmin(deps, "saveClassRule", async (store) => {
