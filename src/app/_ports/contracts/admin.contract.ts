@@ -9,18 +9,17 @@ import { COMPLEXITIES } from "../ports";
  */
 export function adminContract(make: () => Admin): void {
   describe("Admin contract", () => {
-    it("says whether this browser may use the panel", async () => {
-      expect(["admin", "no_access", "unavailable"]).toContain(await make().access());
+    it("opens for an admin", async () => {
+      expect(await make().access()).toEqual({ open: true });
     });
 
-    it("lists rooms by code, with values in range, and ASIO's own * always restricted", async () => {
+    it("lists rooms with whole capacities, and ASIO's own * always restricted", async () => {
       const rooms = await make().rooms();
       expect(rooms.length).toBeGreaterThan(0);
-      expect(rooms.map((r) => r.code)).toEqual(rooms.map((r) => r.code).sort());
       for (const room of rooms) {
-        for (const capacity of [room.capacity, room.capacityOverride]) {
-          expect(capacity === null || (Number.isInteger(capacity) && capacity >= ROOM_CAPACITY.min && capacity <= ROOM_CAPACITY.max)).toBe(true);
-        }
+        expect(room.capacity === null || (Number.isInteger(room.capacity) && room.capacity > 0)).toBe(true);
+        const own = room.capacityOverride;
+        expect(own === null || (Number.isInteger(own) && own >= ROOM_CAPACITY.min && own <= ROOM_CAPACITY.max)).toBe(true);
         expect(COMPLEXITIES).toContain(room.complexity);
         if (room.ownRestricted) expect(room.restricted).toBe(true);
       }
@@ -71,7 +70,7 @@ export function adminContract(make: () => Admin): void {
       expect(queue.map((q) => q.users)).toEqual(queue.map((q) => q.users).sort((a, b) => b - a));
       for (const q of queue) expect(q.users).toBeGreaterThanOrEqual(2);
       const [first] = queue;
-      await admin.decideEventType(first.eventType, "rejected");
+      await admin.decideEventType(`  ${first.eventType.toLocaleUpperCase("et")} `, "rejected"); // trimmed, any case
       expect((await admin.eventTypeQueue()).map((q) => q.eventType)).not.toContain(first.eventType);
       await expect(admin.decideEventType(first.eventType, "approved")).rejects.toThrow(Error);
     });

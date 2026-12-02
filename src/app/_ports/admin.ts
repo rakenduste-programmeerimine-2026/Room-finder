@@ -3,12 +3,12 @@ import type { Complexity } from "./ports";
 
 /**
  * The admin panel's port (#73). Only `/admin` uses it, so it is kept apart from `ports.ts`. The
- * methods follow the backend's admin Server Actions (#74, PR #89), plus the admin check (#72) and
- * the next-semester warning date (#20). A method that fails throws an Error with an Estonian message.
+ * methods follow the backend's admin Server Actions (#74), plus the access check and the
+ * next-semester warning date (#20). A method that fails throws an Error with an Estonian message.
  */
 
-/** Whether this browser may use the panel: "unavailable" until admins can sign in (#72). */
-export type AdminAccess = "admin" | "no_access" | "unavailable";
+/** Whether this browser may use the panel; if not, the backend's reason, such as no admin rights. */
+export type AdminAccess = { open: true } | { open: false; reason: string };
 
 /** A room as the panel shows it: the values in force next to the admin's overrides (#74). */
 export type AdminRoom = {
@@ -23,7 +23,7 @@ export type AdminRoom = {
   /** ASIO's own "*", which no override lifts (#74 Decisions: "Override, but ASIO's * stays"). */
   ownRestricted: boolean;
   restrictedOverride: boolean | null;
-  /** False when the room's class is not synced. */
+  /** False when ASIO no longer lists the room or its class is not synced: searches leave it out. */
   active: boolean;
 };
 
@@ -36,7 +36,7 @@ export type ClassRule = {
   synced: boolean;
 };
 
-/** An admin's per-room overrides; null clears one, so the class rule applies. */
+/** An admin's per-room overrides; null clears one, so the class rule (or the hand-set value) applies. */
 export type RoomOverrides = { complexity: Complexity | null; restricted: boolean | null };
 
 /** A new event type used by at least 2 users, waiting for an admin (#87). */

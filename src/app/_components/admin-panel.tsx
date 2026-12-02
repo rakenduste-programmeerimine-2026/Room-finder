@@ -8,24 +8,18 @@ import { AdminEventTypes } from "./admin-event-types";
 import { AdminRooms } from "./admin-rooms";
 import { AdminWarnFrom } from "./admin-warn-from";
 
-type Access = AdminAccess | "checking" | "failed";
-
-const CLOSED: Partial<Record<Access, string>> = {
-  checking: "Kontrollin ligipääsu…",
-  unavailable: "Admini sisselogimine pole veel valmis, seega paneel on suletud.",
-  no_access: "Sul pole administraatori õigusi.",
-  failed: "Ligipääsu ei õnnestunud kontrollida. Laadi leht uuesti.",
-};
+const CHECKING: AdminAccess = { open: false, reason: "Kontrollin ligipääsu…" };
+const FAILED: AdminAccess = { open: false, reason: "Ligipääsu ei õnnestunud kontrollida. Laadi leht uuesti." };
 
 /** The admin panel (#73): room rules, room overrides, the event type queue and the warning date. */
 export function AdminPanel() {
   const admin = useAdmin();
-  const [access, setAccess] = useState<Access>("checking");
+  const [access, setAccess] = useState(CHECKING);
   useEffect(() => {
     let live = true;
     admin.access().then(
       (value) => live && setAccess(value),
-      () => live && setAccess("failed"),
+      () => live && setAccess(FAILED),
     );
     return () => {
       live = false;
@@ -38,7 +32,7 @@ export function AdminPanel() {
         <p className="text-xs text-ink-muted">Admin</p>
         <h1 className="text-3xl font-normal">Ruumide reeglid ja ürituse tüübid</h1>
       </header>
-      {access === "admin" ? (
+      {access.open ? (
         <div className="grid items-start gap-6 lg:grid-cols-2">
           <AdminRooms />
           <div className="flex flex-col gap-6">
@@ -49,7 +43,7 @@ export function AdminPanel() {
         </div>
       ) : (
         <p role="status" className="bg-layer p-6 text-sm">
-          {CLOSED[access]}
+          {access.reason}
         </p>
       )}
     </>

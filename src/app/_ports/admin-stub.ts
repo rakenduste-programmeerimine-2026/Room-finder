@@ -78,7 +78,7 @@ export function createStubAdmin(): Admin {
     value === null || COMPLEXITIES.includes(value) ? value : fail("Tundmatu broneerimise viis.");
 
   return {
-    access: async () => "admin",
+    access: async () => ({ open: true }),
     rooms: async () => ROOMS.map(effective),
     async setRoomCapacity(code, capacity) {
       room(code);
