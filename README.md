@@ -94,8 +94,8 @@ see on välisseadistus, mitte repo osa:
 | Muutuja | Keskkonnad | Väärtus |
 |---|---|---|
 | `SUPABASE_SECRET_KEY` | Preview, Production | Hostitud projekti secret key (Supabase → Project Settings → API Keys) |
-| `SOLVER_URL` | Preview, Production | Sama deploy'i `/api/solve` (#45) |
-| `SOLVER_SECRET` | Preview, Production | Juhuslik pikk saladus, sama mõlemal poolel (#45) |
+| `SOLVER_URL` (#45) | Preview, Production | Sama deploy'i `/api/solve` |
+| `SOLVER_SECRET` (#45) | Preview, Production | Juhuslik pikk saladus, sama mõlemal poolel |
 
 Preview-deploy'del on Deployment Protection sees, nii et otsing saab
 `/api/solve`-i kutsuda ainult möödaviiguga: Settings → Deployment Protection →
