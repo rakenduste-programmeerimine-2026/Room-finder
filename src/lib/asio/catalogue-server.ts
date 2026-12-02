@@ -53,8 +53,8 @@ export function catalogueGroups(now: Date = new Date()): Promise<CatalogueGroup[
 /**
  * The manual refresh: the next read fetches the catalogue again. Server Actions only. It shares
  * the room list's refresh and its 24 h gate for everyone (#54 Decisions: "24 h since last sync
- * (Recommended)"): PLACEHOLDER(#54): the room-list refresh (`refreshRoomList`, PR #75) calls this
- * once both are merged.
+ * (Recommended)"): the room-list refresh (`refreshRoomList`, #54) calls this after a refresh that
+ * passed the gate and succeeded.
  */
 export function refreshCatalogue(): void {
   updateTag(CATALOGUE_TAG);
