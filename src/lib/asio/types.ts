@@ -37,6 +37,11 @@ export type AsioRoom = {
   capacity: number | null;
   /** ASIO's "*": usage restrictions apply ("kehtivad kasutuspiirangud"). */
   restricted: boolean;
+  /**
+   * ASIO's room class ("ARV", "AUD31-40", #68): null when the class pages list the room under
+   * none; absent when they were not all read, so the room keeps its previous class.
+   */
+  asioClass?: string | null;
 };
 
 export interface AsioPort {

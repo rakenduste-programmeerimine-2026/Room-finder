@@ -17,13 +17,13 @@ One search chooses exactly one pair (room `r`, start `t`) for an event of `durat
 **Candidates** `[UNCONFIRMED #16]`
 
 - Rooms: the search's `room_items`, rank `i` from 0 to `n − 1`.
-- Starts: every 15 minutes inside each range without slots, from `range.start` to `range.end − d`. Overlapping and touching ranges of the same day are joined first, also across a tool and a CSV period; ranges of two days never are. A range with slots offers only its slots, each an exact start `[slot.start, slot.start + d)`; a slot must be at least `d` long. The 15-minute step is the same in UTC and in Tallinn local time, because the offset is a whole number of hours. A range or slot is first clipped to its day's stored UTC bounds, so no event crosses them (#22 Decisions: "it should be clipped"). Complexity weights outside 0–1 fail the search with `MatchError("invalid_weight")`, and the solver rejects integers beyond ±(2^53 − 1) with HTTP 400.
+- Starts: every 15 minutes inside each range without slots, from `range.start` to `range.end − d`. Overlapping and touching ranges are joined first, whatever day or period they are in, also across a tool and a CSV period (#31 Decisions: "Join overlapping days"), so an event may run across midnight. A range with slots offers only its slots, each an exact start `[slot.start, slot.start + d)`; a slot must be at least `d` long. The 15-minute step is the same in UTC and in Tallinn local time, because the offset is a whole number of hours. A range or slot is first clipped to its day's stored UTC bounds (#22 Decisions: "it should be clipped"); the database already keeps ranges inside their day. Complexity weights outside 0–1 fail the search with `MatchError("invalid_weight")`, and the solver rejects integers beyond ±(2^53 − 1) with HTTP 400.
 
 **Hard constraints** (a pair that breaks one is never sent to the solver)
 
 - The room has no ASIO booking overlapping `[t, t + d)`.
 - `rooms.capacity ≥ attendees`, when `attendees` is given.
-- `[t, t + d)` lies inside the union of one day's ranges (data model 5.4: "the solver takes the union") `[UNCONFIRMED #22]`.
+- `[t, t + d)` lies inside the union of all ranges, whatever day they are in (data model 5.4: "the solver takes the union"; #31 Decisions: "do not use days internally use intervals").
 - The room's complexity weight is above 0 `[UNCONFIRMED #16]`.
 
 **Objective**, lexicographic, in this order `[UNCONFIRMED #16]`
@@ -81,7 +81,7 @@ How many pairs are left in practice depends on the data and must not be relied o
 
 | Constant | Value |
 |---|---|
-| Day length | ≤ 25 h |
+| Day length | any (#31 Decisions: "Any interval"); `day_too_long` is no longer raised |
 | Search horizon | ≤ about 26 ASIO fetch weeks |
 | Candidate starts | ≤ about 20k |
 | Pairs after pruning | ≤ 100k |
