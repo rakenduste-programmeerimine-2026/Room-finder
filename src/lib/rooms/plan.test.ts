@@ -127,3 +127,28 @@ describe("planRoomSync with ASIO room classes (#68)", () => {
     expect(planRoomSync([], [inClass("1", "A-007", "AUD10-20")], rules).upserts[0].complexity).toBe("google_form");
   });
 });
+
+describe("the list-length check with admin rules (#74 \"Editable for all\")", () => {
+  const synced = (code: string, asioClass: string): SyncedRoom => ({ code, asioId: code, capacity: 20, restricted: false, active: true, asioClass });
+  const listedRoom = (code: string, asioClass: string): AsioRoom => ({ id: code, code, capacity: 20, restricted: false, asioClass });
+  const aud = Array.from({ length: 6 }, (_, i) => `AUD-${i}`);
+  const current = [...aud.map((c) => synced(c, "AUD10-20")), synced("ARV-1", "ARV"), synced("ARV-2", "ARV")];
+  const listed = [...aud.map((c) => listedRoom(c, "AUD10-20")), listedRoom("ARV-1", "ARV"), listedRoom("ARV-2", "ARV")];
+
+  it("does not take a big class an admin stopped syncing for a cut-off list, and deactivates its rooms", () => {
+    const rules = { "AUD10-20": { complexity: null, restricted: false, synced: false } };
+    const plan = planRoomSync(current, listed, rules);
+    expect(plan.deactivate.map((d) => d.code).sort()).toEqual(aud);
+    expect(plan.counts.leftOut).toBe(6);
+  });
+
+  it("still refuses a list cut to under half, whatever the rules", () => {
+    const rules = { "AUD10-20": { complexity: null, restricted: false, synced: false } };
+    expect(() => planRoomSync(current, listed.slice(0, 3), rules)).toThrow(expect.objectContaining({ code: "list_too_short" }));
+  });
+
+  it("does not count never-synced places (VÄLIS) towards the list's length", () => {
+    const valis = Array.from({ length: 20 }, (_, i) => listedRoom(`V-${i}`, "VÄLIS"));
+    expect(() => planRoomSync(current, [listedRoom("ARV-1", "ARV"), ...valis])).toThrow(expect.objectContaining({ code: "list_too_short" }));
+  });
+});

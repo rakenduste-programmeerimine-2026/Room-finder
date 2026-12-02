@@ -20,7 +20,8 @@ export type ClassRule = {
 const restrictedOwner: ClassRule = { complexity: "contact_owner", restricted: true, synced: true };
 
 /**
- * PLACEHOLDER(#74): the defaults until admins edit the rules in `room_class_rules` (#69, #73).
+ * The default rules; admins edit them through #74's actions, and the sync reads them from its store
+ * (`classRules()`). PLACEHOLDER(#69): the Supabase store returns these until `room_class_rules` exists.
  * #68 Decisions: "the suggestions are fine but leave them editable in the admin panel"; ARV needs
  * institute permission; VÄLIS: "Do not sync them". A class not listed here sets nothing.
  */
@@ -47,7 +48,7 @@ export const CLASS_FETCH = {
    * retry (up to about 30 s more). Pages not read keep their rooms' previous class.
    */
   limitMs: 60_000,
-  /** Classes the sync cannot do without: it must know which places to leave out. */
+  /** Classes the sync cannot do without when no rules say otherwise: it must know which places to leave out. */
   required: ["VÄLIS"],
 };
 
@@ -68,23 +69,24 @@ export class RoomClassError extends Error {
 export async function readRoomClasses(
   fetchPage: (url: string) => Promise<string>,
   roomListHtml: string,
-  options: { sleep?: (ms: number) => Promise<void>; now?: () => number; log?: (message: string) => void } = {},
+  options: { sleep?: (ms: number) => Promise<void>; now?: () => number; log?: (message: string) => void; required?: string[] } = {},
 ): Promise<{ classOf: Map<string, string>; complete: boolean }> {
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const now = options.now ?? Date.now;
   const log = options.log ?? ((message: string) => console.warn(message));
+  const requiredClasses = options.required ?? CLASS_FETCH.required;
 
   const classes = parseRoomClasses(roomListHtml);
   if (classes.length === 0) throw new RoomClassError("The room list links to no room classes");
   // Required classes first, so the time limit never skips them.
-  classes.sort((a, b) => Number(CLASS_FETCH.required.includes(b.name)) - Number(CLASS_FETCH.required.includes(a.name)));
+  classes.sort((a, b) => Number(requiredClasses.includes(b.name)) - Number(requiredClasses.includes(a.name)));
 
   const deadline = now() + CLASS_FETCH.limitMs;
   const classOf = new Map<string, string>();
   const twice = new Set<string>();
   let complete = true;
   for (const [index, roomClass] of classes.entries()) {
-    const required = CLASS_FETCH.required.includes(roomClass.name);
+    const required = requiredClasses.includes(roomClass.name);
     if (index > 0) await sleep(CLASS_FETCH.gapMs);
     if (!required && now() >= deadline) {
       log(`Room classes: time limit reached before ${roomClass.name}; its rooms keep their class`);
