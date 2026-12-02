@@ -108,6 +108,13 @@ export type AsioGroup = Omit<Curriculum, "courses"> & {
 export interface Curricula {
   /** Every group; the degree levels appear in the order of the first group of each. */
   list(): Promise<AsioGroup[]>;
+  /**
+   * ASIO's course search by code or name (#48 Decisions: "Typed course search"): at most 50
+   * courses, each once, in ASIO's order; case does not matter. Fewer than 3 characters: none.
+   * Codes are in ASIO's form (e.g. "IFI6227.DT"), as the search matches them (#23). The UI should
+   * wait about 400 ms after typing and cancel the previous call (#48 Unconfirmed decisions).
+   */
+  searchCourses(query: string): Promise<Course[]>;
 }
 
 /** One of the user's curriculum groups (`saved_groups` with kind `curriculum`, data model 4.2). */

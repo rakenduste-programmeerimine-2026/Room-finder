@@ -44,13 +44,30 @@ const now = () => toUtcInstant(Date.now());
 
 export type RefreshResult = ({ ok: true } & RefreshAnswer) | { ok: false; error: string };
 
-/** The refresh's logic, apart from Next.js: the user's message in Estonian, details only in the log. */
+/**
+ * The refresh's logic, apart from Next.js: the user's message in Estonian, details only in the log.
+ * `onRefreshed` runs only after a sync that passed the 24 h gate and succeeded (the curriculum
+ * catalogue's refresh, #48); its errors are logged and never change the answer.
+ */
 export async function handleRefresh(deps: {
   userId: () => Promise<string | null>;
   store: () => RoomCatalogueStore;
   fetchRoomList?: () => Promise<AsioRoom[]>;
   now?: () => string;
+  onRefreshed?: () => void;
 }): Promise<RefreshResult> {
+  const result = await refreshOnce(deps);
+  if (result.ok && result.refreshed && deps.onRefreshed) {
+    try {
+      deps.onRefreshed();
+    } catch (error) {
+      console.error("Refresh side effect failed", error);
+    }
+  }
+  return result;
+}
+
+async function refreshOnce(deps: Parameters<typeof handleRefresh>[0]): Promise<RefreshResult> {
   if ((await deps.userId()) === null) return { ok: false, error: "Seanss puudub. Laadi leht uuesti." };
   let store: RoomCatalogueStore;
   try {

@@ -94,7 +94,7 @@ Source: [REQUIREMENT #26] "Juhul kui küsitakse andmeid järgmisel poolaastal to
 As an organiser, I want a warning when my days are in the next semester, so that I know a teaching room may be taken away.
 
 Acceptance criteria:
-- Given the next semester starts on local date S, when I add the local date S − 1, then no warning is shown.
+- Given the warning starts on local date S (usually the next semester's first day not yet safe; an admin may set another day, #20), when I add the local date S − 1, then no warning is shown.
 - Given the same, when I add S (its UTC start is S 00:00 Europe/Tallinn), then a warning toast appears and a banner stays in the time section.
 
 ### US-008: Upload a CSV file
