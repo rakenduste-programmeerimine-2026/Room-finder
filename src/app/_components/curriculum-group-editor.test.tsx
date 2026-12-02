@@ -117,15 +117,43 @@ describe("CurriculumGroupEditor", () => {
     expect(row().getByText("kõik ained")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "DEMOINF-2: vali aineid" }));
-    await user.click(row().getByRole("checkbox", { name: "DEMOINF.203 Demo statistika" }));
-    await user.click(row().getByRole("checkbox", { name: "DEMOINF.201 Demo andmebaasid" }));
+    const courses = () => within(screen.getByRole("region", { name: "Ained: Demo informaatika 2. õ.-a." }));
+    await user.click(courses().getByRole("checkbox", { name: "DEMOINF.203 Demo statistika" }));
+    await user.click(courses().getByRole("checkbox", { name: "DEMOINF.201 Demo andmebaasid" }));
     await user.click(screen.getByRole("button", { name: "DEMOINF-2: ained valitud" }));
 
     expect(row().getAllByRole("listitem")[0]).toHaveTextContent("Ained:Demo statistika×Demo andmebaasid×"); // order added
     await user.click(screen.getByRole("button", { name: "DEMOINF-2: eemalda aine DEMOINF.203" }));
     await user.click(screen.getByRole("button", { name: "DEMOINF-2: vali aineid" }));
-    await user.click(row().getByRole("checkbox", { name: "DEMOINF.201 Demo andmebaasid" }));
+    await user.click(courses().getByRole("checkbox", { name: "DEMOINF.201 Demo andmebaasid" }));
     expect(row().getByText("kõik ained")).toBeInTheDocument();
+  });
+
+  it("finds courses by search for a group that lists none, as ASIO's do, and saves them in the order added", async () => {
+    catalog = catalog.map((g) => (g.asioId === "DEMOINF-2" ? { ...g, courses: [] } : g));
+    const { user, onSaved } = renderEditor();
+    await user.type(screen.getByLabelText("Grupi nimi"), "Otsitud ained");
+    await user.click(found().getByRole("checkbox", { name: "Demo informaatika 2. õ.-a." }));
+    await user.click(screen.getByRole("button", { name: "DEMOINF-2: vali aineid" }));
+    expect(screen.queryByRole("group", { name: /^Rühma ained/ })).not.toBeInTheDocument();
+
+    const search = screen.getByRole("searchbox", { name: "Demo informaatika 2. õ.-a.: otsi ainet koodi või nime järgi" });
+    expect(search.closest('[draggable="true"]')).toBeNull(); // Firefox places no caret in a field inside a draggable row
+    await user.type(search, "statistika");
+    await user.click(await screen.findByRole("button", { name: "Lisa DEMOINF.203" }, { timeout: 2000 }));
+    await user.clear(search);
+    await user.type(search, "andmebaas");
+    await user.click(await screen.findByRole("button", { name: "Lisa DEMOINF.201" }, { timeout: 2000 }));
+
+    await user.click(screen.getByRole("button", { name: "DEMOINF-2: eemalda aine DEMOINF.203" }));
+    expect(screen.getByRole("button", { name: "DEMOINF-2: ained valitud" })).toHaveFocus();
+    await user.clear(search);
+    await user.type(search, "statistika");
+    await user.click(await screen.findByRole("button", { name: "Lisa DEMOINF.203" }, { timeout: 2000 }));
+    await user.click(screen.getByRole("button", { name: "Salvesta grupp" }));
+
+    const courses = [{ code: "DEMOINF.201", name: "Demo andmebaasid" }, { code: "DEMOINF.203", name: "Demo statistika" }];
+    expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ curricula: [{ ...of("DEMOINF-2"), courses }] }));
   });
 
   it("saves a new group with its curricula and courses", async () => {
