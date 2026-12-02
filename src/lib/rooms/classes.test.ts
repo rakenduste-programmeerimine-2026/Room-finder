@@ -49,6 +49,27 @@ describe("readRoomClasses", () => {
     await expect(readRoomClasses(fetchPage, MENU, quiet)).rejects.toThrow(RoomClassError);
   });
 
+  it("treats the classes it is given as required instead of VÄLIS (#74 \"Editable for all\")", async () => {
+    // An admin stopped syncing ARV and started syncing VÄLIS: the ARV page is now the one it cannot do without.
+    const { fetchPage, asked } = asio({ ARV: page("1"), "AUD10-20": page("3"), RAK: page() });
+    const { classOf, complete } = await readRoomClasses(fetchPage, MENU, { ...quiet, required: ["ARV"] });
+    expect(asked[0]).toBe("ARV");
+    expect(Object.fromEntries(classOf)).toEqual({ "1": "ARV", "3": "AUD10-20" });
+    expect(complete).toBe(false);
+  });
+
+  it("fails when a page it is told is required cannot be read", async () => {
+    const { fetchPage } = asio({ "AUD10-20": page(), "V%C4LIS": page("9"), RAK: page() });
+    await expect(readRoomClasses(fetchPage, MENU, { ...quiet, required: ["ARV"] })).rejects.toThrow(RoomClassError);
+  });
+
+  it("requires no page when every class is synced", async () => {
+    const { fetchPage } = asio({ ARV: page("1") });
+    const { classOf, complete } = await readRoomClasses(fetchPage, MENU, { ...quiet, required: [] });
+    expect(Object.fromEntries(classOf)).toEqual({ "1": "ARV" });
+    expect(complete).toBe(false);
+  });
+
   it("fails when the room list links to no classes (a changed layout)", async () => {
     await expect(readRoomClasses(asio({}).fetchPage, "<html>ASIO</html>", quiet)).rejects.toThrow("no room classes");
   });
