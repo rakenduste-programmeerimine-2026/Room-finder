@@ -40,6 +40,8 @@ stateDiagram-v2
 | Attempting | list applied, some class pages unread (a failure or the 60 s start limit) | as above | Fresh; the unread classes' rooms keep their class | [UNDERSTANDING] #68 Unconfirmed decisions |
 | Attempting | list too short, ASIO fails, or the VÄLIS page or the class links are missing | none | Cooling, nothing changed | [UNDERSTANDING] #54, #68 Unconfirmed decisions |
 
+Side effect: a refresh that reaches Fresh, also with some class pages unread, renews the curriculum catalogue (`refreshRoomList` calls `refreshCatalogue()`, #48). A refused or failed refresh and the lazy sync leave it alone, because the catalogue has its own monthly edition. [UNDERSTANDING] #48, #54 Unconfirmed decisions: renewing on failure would expire the cache while ASIO may be down.
+
 ## Unknowns
 
 - A refresh and a lazy sync share the 24 h: after a lazy sync, a user's refresh is refused for a day.
