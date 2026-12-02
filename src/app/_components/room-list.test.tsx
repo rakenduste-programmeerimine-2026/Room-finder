@@ -1,8 +1,8 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Room } from "@/app/_ports/ports";
-import { RankedRoomList } from "./room-list";
+import { RankedRoomList, RoomTags } from "./room-list";
 
 const room = (code: string, capacity: number, change: Partial<Room> = {}): Room => ({
   code,
@@ -13,6 +13,8 @@ const room = (code: string, capacity: number, change: Partial<Room> = {}): Room 
   eventTypes: [],
   restricted: false,
   active: true,
+  asioClass: null,
+  note: null,
   ...change,
 });
 const CATALOG = new Map(
@@ -61,6 +63,17 @@ describe("RankedRoomList", () => {
     expect(within(rows()[1]).getByText("pole enam ASIOs")).toBeInTheDocument();
     expect(within(rows()[1]).queryByText("kehtivad kasutuspiirangud")).not.toBeInTheDocument();
     expect(within(rows()[2]).queryByText(/kasutuspiirangud|pole enam ASIOs/)).not.toBeInTheDocument();
+  });
+
+  it("names ASIO's class and the building when known, and neither otherwise (#71)", () => {
+    render(<RoomTags room={room("A-002", 401, { asioClass: "AUDyle100" })} attendees={null} />);
+    expect(screen.getByText("auditoorium üle 100 koha")).toHaveAttribute("title", "ASIO klass AUDyle100");
+    expect(screen.getByText("Astra")).toBeInTheDocument();
+    cleanup();
+
+    render(<RoomTags room={room("DEMO-101", 30)} attendees={null} />);
+    expect(screen.queryByTitle(/^ASIO klass/)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/./).map((e) => e.textContent)).not.toContain("Astra");
   });
 
   it("says when a code is not in the catalogue", () => {
