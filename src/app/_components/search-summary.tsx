@@ -30,7 +30,7 @@ export function SearchSummary({ rows, checks, onSubmit }: SearchSummaryProps) {
       <InputSummary rows={rows} />
       <ul aria-label="Kohustuslikud osad" className="flex flex-col gap-1.5 text-sm">
         {checks.map((check) => (
-          <li key={check.target}>
+          <li key={check.text}>
             {check.ok ? (
               <span className="flex items-center gap-2">
                 <span className="text-success"><CheckIcon /></span>

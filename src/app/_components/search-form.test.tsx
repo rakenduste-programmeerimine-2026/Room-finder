@@ -198,6 +198,7 @@ describe("SearchForm", () => {
         "puudub",
         "ei arvestata",
         "vaikimisi",
+        "vähemalt 2, kuni 3, eelarve 150", // 2 rooms, no curricula, 1 week (#50)
       ]);
     });
   });
@@ -256,6 +257,24 @@ describe("SearchForm", () => {
       await user.selectOptions(screen.getByLabelText("Salvestatud õppekavade grupp"), "Õppekavu ei arvestata");
       await user.click(screen.getByRole("button", { name: "Leia aeg ja ruum" }));
       expect(onSubmit.mock.calls[1][0].input).toMatchObject({ curricula: null, curriculumGroupId: null });
+    });
+
+    it("are not sent when the group holds more than 20, and the summary says so (#50)", async () => {
+      const backend = createStubBackend();
+      await backend.roomGroups.create("Aulad", ["DEMO-301"]);
+      const [first] = await backend.curricula.list();
+      const many = Array.from({ length: 21 }, (_, i) => ({ ...curriculumOf(first), asioId: `DEMO-${i}` }));
+      await backend.curriculumGroups.create("Suur", many);
+      const { onSubmit, user } = await renderForm(backend);
+      await user.type(screen.getByLabelText("Ürituse tüüp"), "Koosolek");
+      await user.selectOptions(screen.getByLabelText("Salvestatud ruumigrupp"), "Aulad · 1 ruum");
+      fireEvent.change(screen.getByLabelText("Päev 1: kuupäev"), { target: { value: "2026-12-01" } });
+      await user.selectOptions(screen.getByLabelText("Salvestatud õppekavade grupp"), "Suur · 21 õppekava");
+
+      expect(screen.getByRole("button", { name: "Vali kuni 20 õppekava (1.3)" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Leia aeg ja ruum" })).toBeDisabled();
+      expect(screen.getByText("vähemalt 44, kuni 44, eelarve 150")).toBeInTheDocument(); // 21 groups, 1 room, 1 week: 2 × 22 and 22 + 22
+      expect(onSubmit).not.toHaveBeenCalled();
     });
   });
 });
