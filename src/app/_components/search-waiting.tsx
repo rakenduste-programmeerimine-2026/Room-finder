@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { count } from "@/app/_lib/format";
 import { Check } from "./icons";
 import { ghostButton } from "./styles";
@@ -7,12 +7,29 @@ import { ghostButton } from "./styles";
 export type WaitingStep = "submitting" | "pending" | "running";
 const STEPS: WaitingStep[] = ["submitting", "pending", "running"];
 
-export type SearchWaitingProps = { step: WaitingStep; roomCount: number; curriculumCount: number; onCancel: () => void };
+export type SearchWaitingProps = {
+  step: WaitingStep;
+  roomCount: number;
+  curriculumCount: number;
+  /** When "Leia aeg ja ruum" was pressed, as a UTC instant. */
+  since: string | null;
+  onCancel: () => void;
+};
+
+/** "1:05" for 65 seconds. */
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
 /** Frame 06: the loading screen while the search is sent and the backend works (US-011). */
-export function SearchWaiting({ step, roomCount, curriculumCount, onCancel }: SearchWaitingProps) {
+export function SearchWaiting({ step, roomCount, curriculumCount, since, onCancel }: SearchWaitingProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
+  // A search may take up to 5 minutes (#58), so the time shows that it is still working.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const elapsed = since ? Math.max(0, Math.floor((now - Date.parse(since)) / 1000)) : 0;
 
   const labels: Record<WaitingStep, string> = {
     submitting: "Salvestan otsingu",
@@ -32,9 +49,11 @@ export function SearchWaiting({ step, roomCount, curriculumCount, onCancel }: Se
         Otsin parimat aega ja ruumi…
       </h1>
       <p className="text-sm text-ink-muted">
-        Kogun ASIOst ruumide broneeringud ja tunniplaanid ning arvutan sobivaima variandi. Ootan vastust kuni 2
+        Kogun ASIOst ruumide broneeringud ja tunniplaanid ning arvutan sobivaima variandi. Ootan vastust kuni 5
         minutit, sinu sisendid jäävad alles.
       </p>
+      {/* Not a live region, so a screen reader does not read every second. */}
+      <p className="text-sm tabular-nums text-ink-muted">Aega kulunud: {clock(elapsed)}</p>
       <ol aria-label="Otsingu sammud" className="flex w-full flex-col gap-2 bg-page px-4 py-3 text-left text-sm">
         {STEPS.map((s, i) => (
           <li key={s} className={`flex items-center gap-3 ${i > current ? "text-ink-muted" : ""} ${i === current ? "font-semibold" : ""}`}>

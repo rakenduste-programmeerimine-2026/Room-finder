@@ -6,7 +6,7 @@ import { curriculumOf } from "@/app/_lib/curricula";
 import { BackendContext } from "@/app/_ports/backend";
 import type { Backend } from "@/app/_ports/ports";
 import { createStubBackend } from "@/app/_ports/stubs";
-import { SearchJourney } from "./search-journey";
+import { failedMessage, SearchJourney } from "./search-journey";
 
 vi.mock("react-toastify", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 
@@ -152,38 +152,51 @@ describe("SearchJourney", () => {
     expect(screen.getByLabelText("Ürituse tüüp")).toHaveValue("Koosolek");
   });
 
-  it("returns to the form with an error toast when the search fails", async () => {
-    backend.searches.status = async () => ({ status: "failed", error: "ASIO did not answer" });
+  it("returns to the form with the backend's text in an error toast when the search fails", async () => {
+    backend.searches.status = async () => ({ status: "failed", error: "Otsing ei lõppenud ettenähtud aja jooksul. Proovi uuesti." });
     const user = await renderJourney();
     await fill(user);
     await user.click(search());
     await later(2000);
 
-    expect(toast.error).toHaveBeenCalledWith("Otsing ebaõnnestus. Sinu sisendid on alles, proovi mõne minuti pärast uuesti.", {
+    expect(toast.error).toHaveBeenCalledWith("Otsing ei lõppenud ettenähtud aja jooksul. Proovi uuesti. Sinu sisendid on alles.", {
       autoClose: false,
     });
     expect(screen.getByRole("heading", { level: 1, name: "Uus otsing" })).toHaveFocus();
   });
 
-  it("keeps asking after a failed check and gives up after 2 minutes", async () => {
+  it("keeps asking after a failed check and gives up after 5.5 minutes", async () => {
     const status = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ status: "running" });
     backend.searches.status = status;
     const user = await renderJourney();
     await fill(user);
     await user.click(search());
 
-    await later(119_000);
-    expect(status.mock.calls.length).toBeGreaterThanOrEqual(58); // every 2 s, also after the failed check
+    await later(329_000);
+    expect(status.mock.calls.length).toBeGreaterThanOrEqual(163); // every 2 s, also after the failed check
     expect(screen.getByRole("heading", { level: 1, name: "Otsin parimat aega ja ruumi…" })).toBeInTheDocument();
+    expect(screen.getByText("Aega kulunud: 5:29")).toBeInTheDocument();
 
     await later(1_000);
-    expect(toast.error).toHaveBeenCalledWith("Vastust ei tulnud 2 minuti jooksul. Sinu sisendid on alles, proovi uuesti.", {
+    expect(toast.error).toHaveBeenCalledWith("Vastust ei tulnud 5 minuti jooksul. Sinu sisendid on alles, proovi uuesti.", {
       autoClose: false,
     });
     expect(screen.getByRole("heading", { level: 1, name: "Uus otsing" })).toBeInTheDocument();
     const checks = status.mock.calls.length;
     await later(10_000);
     expect(status).toHaveBeenCalledTimes(checks);
+  });
+
+  it("shows the time since the button was pressed, outside the announced step", async () => {
+    backend.searches.status = async () => ({ status: "running" });
+    const user = await renderJourney();
+    await fill(user);
+    await user.click(search());
+    expect(screen.getByText("Aega kulunud: 0:00")).toBeInTheDocument();
+
+    await later(65_000);
+    expect(screen.getByText("Aega kulunud: 1:05")).toBeInTheDocument();
+    expect(step()).toBe("Kogun ASIOst andmeid (2 ruumi) ja arvutan parima aja ja ruumi");
   });
 
   it("stops waiting on \"Katkesta ootamine\" and ignores the answer that comes later", async () => {
@@ -196,5 +209,16 @@ describe("SearchJourney", () => {
     await later(10_000);
     expect(screen.queryByRole("heading", { name: "Parim aeg ja ruum" })).not.toBeInTheDocument();
     expect(toast.error).not.toHaveBeenCalled();
+  });
+});
+
+describe("failedMessage", () => {
+  it.each([
+    ["", "Otsing ebaõnnestus. Sinu sisendid on alles, proovi mõne minuti pärast uuesti."],
+    ["   ", "Otsing ebaõnnestus. Sinu sisendid on alles, proovi mõne minuti pärast uuesti."],
+    ["ASIO ei vastanud", "ASIO ei vastanud. Sinu sisendid on alles."],
+    [" Proovi uuesti! ", "Proovi uuesti! Sinu sisendid on alles."],
+  ])("%j gives %j", (error, message) => {
+    expect(failedMessage(error)).toBe(message);
   });
 });

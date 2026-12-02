@@ -23,7 +23,7 @@ describe("nextRun", () => {
     ["a found time shows the result", running, status({ status: "done", result: found }), result],
     ["no time shows the empty result", pending, status({ status: "done", result: nothing }), noResult],
     ["a failed search goes back to the form", running, status({ status: "failed", error: "ASIO" }), COMPOSING],
-    ["two minutes without an answer go back", running, { type: "timeout", id: "a" }, COMPOSING],
+    ["the time limit without an answer goes back", running, { type: "timeout", id: "a" }, COMPOSING],
     ["stop waiting", running, { type: "back" }, COMPOSING],
     ["stop while sending", submitting, { type: "back" }, COMPOSING],
     ["change the inputs after a result", result, { type: "back" }, COMPOSING],
