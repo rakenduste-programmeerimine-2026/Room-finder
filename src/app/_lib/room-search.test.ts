@@ -9,6 +9,8 @@ const room = (code: string, aliases: string[], change: Partial<Room> = {}): Room
   bookableForTeaching: false,
   complexity: "other",
   eventTypes: [],
+  restricted: false,
+  active: true,
   ...change,
 });
 
@@ -24,6 +26,12 @@ const ROOMS = [
 const codes = (filter: Partial<RoomFilter>) => searchRooms(ROOMS, { ...NO_FILTER, ...filter }).map((r) => r.code);
 
 describe("searchRooms", () => {
+  it("leaves out rooms ASIO no longer lists, and keeps restricted ones (#55)", () => {
+    const rooms = [room("A-1", []), room("A-2", [], { active: false }), room("A-3", [], { restricted: true })];
+    expect(searchRooms(rooms, NO_FILTER).map((r) => r.code)).toEqual(["A-1", "A-3"]);
+    expect(searchRooms(rooms, { ...NO_FILTER, query: "A-2" })).toEqual([]);
+  });
+
   it("lists every room by code, numbers in numeric order, without a query", () => {
     expect(codes({})).toEqual(["A-002", "A-543", "M-648", "N-102", "T-9", "T-10"]);
   });

@@ -5,7 +5,10 @@ import { RankedList } from "./ranked-list";
 
 const tag = "rounded-full bg-subtle px-2 py-0.5 text-xs text-ink";
 
-/** The facts about a room the organiser chooses by: capacity, teaching use, complexity class. */
+/**
+ * The facts about a room the organiser chooses by: capacity, teaching use, complexity class, ASIO's
+ * usage restrictions, and whether ASIO still lists it (#55).
+ */
 export function RoomTags({ room, attendees }: { room: Room; attendees: number | null }) {
   const tooSmall = attendees !== null && room.capacity !== null && room.capacity < attendees;
   return (
@@ -16,6 +19,8 @@ export function RoomTags({ room, attendees }: { room: Room; attendees: number | 
       </span>
       {room.bookableForTeaching && <span className={tag}>Õppetöö</span>}
       <span className={tag}>{COMPLEXITY_LABELS[room.complexity]}</span>
+      {room.restricted && <span className={`${tag} font-semibold`}>kehtivad kasutuspiirangud</span>}
+      {!room.active && <span className="rounded-full bg-error px-2 py-0.5 text-xs text-white">pole enam ASIOs</span>}
     </span>
   );
 }

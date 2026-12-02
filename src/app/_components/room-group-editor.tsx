@@ -8,6 +8,7 @@ import { useBackend } from "@/app/_ports/backend";
 import type { Complexity, Room, RoomGroup } from "@/app/_ports/ports";
 import { saveGroup } from "./group-save";
 import { RankedRoomList, RoomTags } from "./room-list";
+import { RoomSyncPanel } from "./room-sync-panel";
 import { Select } from "./select";
 import { error, field, ghostButton, helper, label, primaryButton, secondaryButton } from "./styles";
 
@@ -20,6 +21,8 @@ export type RoomGroupEditorProps = {
   attendees: number | null;
   onSaved: (group: RoomGroup) => void;
   onCancel: () => void;
+  /** Called after the room list was read from ASIO again (#55). */
+  onRoomsRefreshed: () => void;
 };
 
 const MESSAGES: Record<GroupIssue, string> = {
@@ -31,7 +34,7 @@ const MESSAGES: Record<GroupIssue, string> = {
 };
 
 /** Point 1: find rooms by code or name variant, rank them and save the group (frame 02, US-003). */
-export function RoomGroupEditor({ catalog, group, groups, attendees, onSaved, onCancel }: RoomGroupEditorProps) {
+export function RoomGroupEditor({ catalog, group, groups, attendees, onSaved, onCancel, onRoomsRefreshed }: RoomGroupEditorProps) {
   const backend = useBackend();
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -144,6 +147,7 @@ export function RoomGroupEditor({ catalog, group, groups, attendees, onSaved, on
               );
             })}
           </ul>
+          <RoomSyncPanel onRefreshed={onRoomsRefreshed} />
         </section>
 
         <section aria-labelledby={`${id}-group`} className="flex flex-col gap-4 bg-layer p-6">

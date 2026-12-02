@@ -82,6 +82,11 @@ export function SearchForm({ onSubmit, active }: SearchFormProps) {
     [choose],
   );
 
+  /** Reads the rooms again after the list was refreshed from ASIO (#55). */
+  const readRooms = useCallback(() => {
+    backend.rooms.list().then(setCatalog, () => toast.error("Ruumide nimekirja ei õnnestunud laadida.", { autoClose: false }));
+  }, [backend]);
+
   useEffect(() => {
     let current = true;
     const failed = (what: string) => () => current && toast.error(`${what} ei õnnestunud laadida.`, { autoClose: false });
@@ -235,7 +240,7 @@ export function SearchForm({ onSubmit, active }: SearchFormProps) {
 
       {editing?.kind === "rooms" && (
         <RoomGroupEditor catalog={catalog} group={editing.group} groups={Array.isArray(groups) ? groups : []}
-          attendees={minimum} onSaved={savedRooms} onCancel={close} />
+          attendees={minimum} onSaved={savedRooms} onCancel={close} onRoomsRefreshed={readRooms} />
       )}
       {editing?.kind === "curricula" && (
         <CurriculumGroupEditor catalog={asioGroups} group={editing.group}
