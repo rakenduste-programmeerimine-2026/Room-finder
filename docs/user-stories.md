@@ -147,6 +147,8 @@ Acceptance criteria:
 - Given a CSV still being checked, then the button is disabled.
 - Given rooms, at least one valid range, an event type and a duration, with or without curricula and CSV, when I press the button, then the loading screen appears.
 - Given I press the button twice quickly, then one search is sent.
+- Given rooms and times, then the summary shows "ASIO päringud: vähemalt X, kuni Y, eelarve 150" from the backend's estimate; given Y over 150, then it adds "otsing võib eelarve ületada ja katkeda"; given X over 150, then the button is disabled (#50, #21).
+- Given 20 curricula, then the search can be sent; given 21, then the button is disabled and "Vali kuni 20 õppekava (1.3)" is listed (#50).
 - Given the request fails, then I stay on the form with my inputs and an error toast.
 
 ### US-011: Wait for the result
@@ -173,6 +175,7 @@ As an organiser, I want the best time and room and the groups it does not suit, 
 Acceptance criteria:
 - Given a result of 2026-12-01T12:00:00Z–2026-12-01T13:30:00Z, when it is shown, then it reads "Teisipäev, 1. detsember 2026, 14:00 – 15:30" with "UTC 12:00 – 13:30" in small print, the room and its booking method.
 - Given a result whose `warnings` holds `next_semester`, then a warning toast is shown and the warning stays in the "Hoiatused" box.
+- Given a result checked again in ASIO at 2026-11-25T19:42:00Z, then the card says "Valitud ruum ja aeg kontrolliti ASIOs üle kell 21:42. Ülejäänud andmed on kuni 2 tundi vanad."; without the check time, only "ASIO andmed on kuni 2 tundi vanad." (#50, #96).
 - Given unsuitable groups, when the result is shown, then they are listed in the order of the search's curricula (matched against `searches.curricula`), each with its overlapping class times in local time.
 - Given a result, when I press "Muuda sisendeid", then the form opens with the same inputs; when I press "Uus otsing", then it opens empty.
 

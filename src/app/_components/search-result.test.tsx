@@ -50,7 +50,7 @@ const curriculum = (asioId: string, change: Partial<Curriculum> = {}): Curriculu
   ...change,
 });
 const asioGroup = (c: Curriculum, name: string): AsioGroup => ({ ...c, name, programmeCode: "IFIFB", courses: [] });
-const empty: SearchResult = { best, unsuitableGroups: [], warnings: [] };
+const empty: SearchResult = { best, unsuitableGroups: [], warnings: [], checkedAt: "2026-11-25T19:42:00Z" };
 
 function renderResult(result: SearchResult = empty, change: Partial<Best> = {}, sentChange: Partial<SentSearch> = {}) {
   const onEdit = vi.fn();
@@ -130,6 +130,7 @@ describe("SearchResultView", () => {
     renderResult(
       {
         best,
+        checkedAt: null,
         unsuitableGroups: [
           {
             curriculum: third,
@@ -177,13 +178,26 @@ describe("SearchResultView", () => {
     );
   });
 
+  it("says when the best time and room were checked again in ASIO, in Tallinn time (#50)", () => {
+    renderResult();
+    expect(bestCard()).toHaveTextContent(
+      "Valitud ruum ja aeg kontrolliti ASIOs üle kell 21:42. Ülejäänud andmed on kuni 2 tundi vanad.",
+    );
+  });
+
+  it("says only how old the ASIO data may be while the check time is not known (PLACEHOLDER(#96))", () => {
+    renderResult({ ...empty, checkedAt: null });
+    expect(bestCard()).toHaveTextContent("ASIO andmed on kuni 2 tundi vanad.");
+    expect(bestCard()).not.toHaveTextContent("kontrolliti");
+  });
+
   it("counts one unsuitable group in the singular", () => {
-    renderResult({ best, unsuitableGroups: [{ curriculum: curriculum("IFIFB-1"), conflicts: [] }], warnings: [] });
+    renderResult({ ...empty, unsuitableGroups: [{ curriculum: curriculum("IFIFB-1"), conflicts: [] }] });
     expect(screen.getByRole("heading", { level: 2, name: /^Kellele see aeg ei sobi/ })).toHaveTextContent("1 grupp");
   });
 
   it("shows the next-semester warning in the box and as a toast", () => {
-    renderResult({ best, unsuitableGroups: [], warnings: ["next_semester"] });
+    renderResult({ ...empty, warnings: ["next_semester"] });
     const text =
       "Aeg on järgmisel poolaastal: õppekavade koostajatel on ruumide osas eelisjärjekord ja õppetöös kasutatava ruumi broneerimisel on oht ruum kaotada.";
 
