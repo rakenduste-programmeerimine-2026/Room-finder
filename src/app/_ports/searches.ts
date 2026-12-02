@@ -93,7 +93,7 @@ export function createSearchesAdapter(
         room_items: input.roomCodes.map((room_code) => ({ room_code })),
         source_room_group_id: input.roomGroupId,
         complexity_weights: input.complexityWeights,
-        time_windows: input.timeWindows as unknown as Json,
+        time_windows: input.timeWindows as unknown as NonNullable<Json>,
         curricula: input.curricula ? (input.curricula.map(toStoredCurriculum) as unknown as Json) : null,
         source_curriculum_group_id: input.curriculumGroupId,
         csv_filename: input.csvFilename,
