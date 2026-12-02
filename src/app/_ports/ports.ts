@@ -166,7 +166,18 @@ export type SearchResult = {
   /** The search's curricula, or one of their courses, whose classes overlap the best time. */
   unsuitableGroups: { curriculum: Curriculum; course?: Course; conflicts: Interval[] }[];
   warnings: "next_semester"[];
+  /** When the best time and room were checked again in ASIO; null when nothing fits or it is not known. */
+  checkedAt: UtcInstant | null;
 };
+
+/** ASIO page loads a search may take: `min` and `max` before the budget caps them, so `max` may exceed `budget`. */
+export type FetchEstimate = { min: number; max: number; budget: number };
+
+/** What a search may ask of ASIO, to show and check before it is sent (#21 Decisions, #23, #50). */
+export interface SearchLimits {
+  /** For this many curricula (ASIO groups) and rooms in these candidate times. Synchronous: no request. */
+  fetches(input: { curricula: number; rooms: number; windows: TimeWindows }): FetchEstimate;
+}
 
 /** Where a search is (`searches.status`, `result` and `error`, data model 4.3). */
 export type SearchStatus =
@@ -205,6 +216,7 @@ export type Backend = {
   roomGroups: RoomGroups;
   eventTypes: EventTypes;
   searches: Searches;
+  searchLimits: SearchLimits;
   curricula: Curricula;
   curriculumGroups: CurriculumGroups;
   csvFiles: CsvFiles;

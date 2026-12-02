@@ -3,8 +3,8 @@ import type { SearchResult, SearchStatus } from "@/app/_ports/ports";
 import { COMPOSING, nextRun, type SearchEvent, type SearchRun } from "./search-run";
 
 const best = { roomCode: "DEMO-101", start: "2026-12-01T12:00:00Z", end: "2026-12-01T13:30:00Z", score: 1 };
-const found: SearchResult = { best, unsuitableGroups: [], warnings: [] };
-const nothing: SearchResult = { best: null, unsuitableGroups: [], warnings: [] };
+const found: SearchResult = { best, unsuitableGroups: [], warnings: [], checkedAt: "2026-11-30T10:00:00Z" };
+const nothing: SearchResult = { best: null, unsuitableGroups: [], warnings: [], checkedAt: null };
 
 const submitting: SearchRun = { state: "submitting" };
 const pending: SearchRun = { state: "waiting", id: "a", status: "pending" };

@@ -148,8 +148,12 @@ describe("Searches adapter: status", () => {
           },
         ],
         warnings: ["next_semester"],
+        checkedAt: null, // PLACEHOLDER(#96)
       },
     });
+    const checked = { ...result, checked_at: "2026-11-29T10:01:00Z" };
+    const done = await status({ status: "done", result: checked, error: null, created_at: "2026-11-29T09:58:00Z", started_at: "2026-11-29T09:59:00Z" });
+    expect(done.status === "done" && done.result.checkedAt).toBe("2026-11-29T10:01:00Z");
   });
 
   it("returns a failed search's message", async () => {
