@@ -13,6 +13,7 @@ describe("errorMessage", () => {
     "rooms_not_in_catalogue",
     "curriculum_without_asio_id",
     "not_configured",
+    "deadline",
   ];
   const asioKinds: AsioErrorKind[] = ["http", "network", "layout", "budget", "deadline"];
   const matchCodes: MatchErrorCode[] = ["day_too_long", "too_many_starts", "too_many_weeks", "too_many_pairs", "invalid_weight", "solver_failed"];

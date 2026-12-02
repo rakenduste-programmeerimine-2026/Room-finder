@@ -10,6 +10,7 @@ import { SearchError } from "./search";
 export const MAX_ERROR_LENGTH = 1000;
 
 const TOO_MANY_TIMES = "Võimalikke aegu on liiga palju. Vali vähem päevi või lühemad ajavahemikud.";
+const OUT_OF_TIME = "Otsingu aeg sai otsa. Vali vähem päevi, ruume või õppekavu ja proovi uuesti.";
 const TRY_AGAIN = "Otsing ebaõnnestus ootamatu vea tõttu. Proovi uuesti.";
 
 function message(error: unknown): string {
@@ -28,6 +29,8 @@ function message(error: unknown): string {
         return "Ühel õppekaval puudub ASIO kood. Vali õppekavad uuesti.";
       case "not_configured":
         return "Otsing ei ole veel seadistatud. Proovi hiljem uuesti.";
+      case "deadline":
+        return OUT_OF_TIME;
     }
   }
   if (error instanceof AsioError) {
@@ -35,7 +38,7 @@ function message(error: unknown): string {
       case "budget":
         return "Otsing vajaks ASIOst liiga palju andmeid. Vali vähem õppekavu, ruume või päevi.";
       case "deadline":
-        return "Otsingu aeg sai otsa. Vali vähem päevi, ruume või õppekavu ja proovi uuesti.";
+        return OUT_OF_TIME;
       case "http":
       case "network":
         return "ASIO ei vasta praegu. Proovi mõne minuti pärast uuesti.";

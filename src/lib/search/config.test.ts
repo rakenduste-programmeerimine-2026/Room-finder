@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 // "server-only" throws outside a React Server environment; Vitest is neither.
 vi.mock("server-only", () => ({}));
-const { serviceClient, solverFromEnv } = await import("./config");
+const { SOLVE_END_MS, serviceClient, solverFromEnv, solverUntil } = await import("./config");
+const { SOLVER_TIMEOUT_MS } = await import("@/lib/matching/solver");
+const { errorMessage } = await import("./messages");
 
 describe("solverFromEnv", () => {
   it.each([
@@ -36,5 +38,50 @@ describe("serviceClient", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
     vi.stubEnv("SUPABASE_SECRET_KEY", "sb_secret_test");
     expect(serviceClient()).toHaveProperty("from");
+  });
+});
+
+describe("solverUntil (the 300 s maxDuration also covers solver calls)", () => {
+  const started = 1_000_000;
+  const problem = {} as Parameters<ReturnType<typeof solverFromEnv>["solve"]>[0];
+  const setup = (elapsed: number, answer: () => Promise<number> = async () => 0) => {
+    const timeouts: number[] = [];
+    const solver = solverUntil(started, (timeoutMs) => { timeouts.push(timeoutMs); return { solve: answer }; }, { now: () => started + elapsed });
+    return { solver, timeouts };
+  };
+
+  it("gives the solver its usual timeout while plenty of time is left", async () => {
+    const { solver, timeouts } = setup(0);
+    await expect(solver.solve(problem)).resolves.toBe(0);
+    expect(timeouts).toEqual([SOLVER_TIMEOUT_MS]);
+  });
+
+  it.each([
+    ["15 s before the end: the full timeout", SOLVE_END_MS - SOLVER_TIMEOUT_MS, SOLVER_TIMEOUT_MS],
+    ["14 s before the end: only what is left", SOLVE_END_MS - 14_000, 14_000],
+    ["1 ms before the end", SOLVE_END_MS - 1, 1],
+  ])("%s", async (_name, elapsed, timeout) => {
+    const { solver, timeouts } = setup(elapsed);
+    await solver.solve(problem);
+    expect(timeouts).toEqual([timeout]);
+  });
+
+  it.each([["at the end", SOLVE_END_MS], ["1 ms after the end", SOLVE_END_MS + 1]])(
+    "refuses to call the solver %s, with the out-of-time message",
+    async (_name, elapsed) => {
+      const { solver, timeouts } = setup(elapsed);
+      const error = await solver.solve(problem).catch((e: unknown) => e);
+      expect(error).toEqual(expect.objectContaining({ code: "deadline" }));
+      expect(timeouts).toEqual([]);
+      expect(errorMessage(error)).toBe("Otsingu aeg sai otsa. Vali vähem päevi, ruume või õppekavu ja proovi uuesti.");
+    },
+  );
+
+  it("reports a solver cut off by the end as out of time, and other solver errors as they are", async () => {
+    let now = started + SOLVE_END_MS - 5_000;
+    const late = solverUntil(started, () => ({ solve: async () => { now += 5_000; throw new Error("aborted"); } }), { now: () => now });
+    await expect(late.solve(problem)).rejects.toEqual(expect.objectContaining({ code: "deadline" }));
+    const { solver } = setup(0, async () => { throw new Error("boom"); });
+    await expect(solver.solve(problem)).rejects.toThrow("boom");
   });
 });

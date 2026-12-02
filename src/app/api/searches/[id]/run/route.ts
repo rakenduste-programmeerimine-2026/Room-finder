@@ -6,7 +6,7 @@
  */
 import { after, NextResponse } from "next/server";
 import { createAsioSearch } from "@/lib/asio";
-import { serviceClient, solverFromEnv } from "@/lib/search/config";
+import { serviceClient, solverFromEnv, solverUntil } from "@/lib/search/config";
 import { runSearch } from "@/lib/search/run";
 import { nextWarnFrom, unsetSafeUntil } from "@/lib/semester/warn-from";
 import { startRun } from "@/lib/search/start";
@@ -35,7 +35,8 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
         // The deadlines count from the request's start ("Tighten + stuck rule").
         asio: createAsioSearch(startedAt),
         // Built when first needed, so a missing setting fails the search with its message.
-        solver: { solve: (problem) => solverFromEnv().solve(problem) },
+        // Limited to the time left before SOLVE_END_MS, so a solve never passes maxDuration.
+        solver: solverUntil(startedAt, (timeoutMs) => solverFromEnv(process.env, timeoutMs)),
         store,
         nextSemesterStart,
       }),
