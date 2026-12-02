@@ -49,7 +49,7 @@ There is no final state: the user can always start a new search.
 
 ## Transitions
 
-S is the first local (Europe/Tallinn) date of the next semester; the `Semester` port gives the UTC instant of its local midnight (UI-2, `PLACEHOLDER(#20)`). A day is in the next semester when it starts at or after that instant.
+S is the first local (Europe/Tallinn) date that gets the next-semester warning; the `Semester` port gives the UTC instant of its local midnight (UI-2). [AUDIT] The real adapter reads it from GET /api/semester (`src/lib/semester/`, #20): an admin-set date (`PLACEHOLDER(#82)`), or else the start of the first semester, 1 Feb or 1 Sep, that is not yet safe, a semester being safe from 2 months before it starts. [AUDIT] The form counts a day as in the next semester when it starts at or after that instant. [REQUIREMENT #20] "Range ends after cut-off (Recommended)": the form should warn when a range ends after it, as the search does (#83).
 
 | From | Event | Guard | To | Source |
 |---|---|---|---|---|
