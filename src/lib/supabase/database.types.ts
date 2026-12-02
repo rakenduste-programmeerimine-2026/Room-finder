@@ -42,6 +42,7 @@ export type Database = {
         Row: {
           active: boolean
           aliases: string[]
+          asio_class: string | null
           asio_id: string | null
           bookable_for_teaching: boolean
           capacity: number | null
@@ -55,6 +56,7 @@ export type Database = {
         Insert: {
           active?: boolean
           aliases?: string[]
+          asio_class?: string | null
           asio_id?: string | null
           bookable_for_teaching?: boolean
           capacity?: number | null
@@ -68,6 +70,7 @@ export type Database = {
         Update: {
           active?: boolean
           aliases?: string[]
+          asio_class?: string | null
           asio_id?: string | null
           bookable_for_teaching?: boolean
           capacity?: number | null
