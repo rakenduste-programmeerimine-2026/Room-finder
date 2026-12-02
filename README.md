@@ -102,6 +102,33 @@ Preview-deploy'del on Deployment Protection sees, nii et otsing saab
 Protection Bypass for Automation (kuidas backend seda kasutab, otsustatakse
 #45-s; kinnitamata).
 
+#### Administraatorid (#72)
+
+Kõik kasutavad rakendust anonüümselt; ainult adminid logivad `/admin/login`
+lehel sisse e-posti ja parooliga. Admin on kasutaja, kelle
+`auth.users.raw_app_meta_data` sisaldab `"role": "admin"` (`public.is_admin()`,
+`docs/data-model.md` 4.8). Seda saab seada ainult service role, mitte kasutaja ise.
+
+Admini lisamine (pilves dashboard'is, lokaalselt Studios `http://127.0.0.1:54323`):
+
+1. Authentication → Sign In / Providers: **Email** peab olema sees. "Allow new
+   users to sign up" jääb sisse, sest anonüümne sisselogimine vajab seda.
+2. Authentication → Users → Add user → Create new user: e-post ja parool,
+   **Auto Confirm User** sees. E-kirju ei saadeta, SMTP-d pole vaja.
+3. SQL Editor:
+
+   ```sql
+   update auth.users
+   set raw_app_meta_data = raw_app_meta_data || '{"role":"admin"}'
+   where email = '<admini e-post>';
+   ```
+
+4. Admin logib sisse (või uuesti sisse), sest roll jõuab JWT-sse sisselogimisel.
+   Rolli äravõtmine (`raw_app_meta_data - 'role'`) mõjub hiljemalt tunni pärast,
+   kui token uueneb.
+
+Paroole ega e-posti aadresse ei panda repo'sse.
+
 #### Uus migratsioon
 
 1. Loo fail `supabase/migrations/<YYYYMMDDHHMMSS>_<kirjeldus>.sql`
