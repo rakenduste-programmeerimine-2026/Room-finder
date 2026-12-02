@@ -219,6 +219,7 @@ export type Database = {
       }
       get_room_sync_state: { Args: never; Returns: Record<string, unknown> }
       get_semester_safe_until: { Args: never; Returns: string }
+      is_admin: { Args: never; Returns: boolean }
       is_utc_instant: { Args: { value: Json }; Returns: boolean }
       is_valid_complexity_weights: { Args: { weights: Json }; Returns: boolean }
       is_valid_group_items: {
@@ -250,6 +251,10 @@ export type Database = {
         Returns: boolean
       }
       is_valid_time_windows: { Args: { windows: Json }; Returns: boolean }
+      set_semester_safe_until: {
+        Args: { p_safe_until: string | null }
+        Returns: undefined
+      }
     }
     Enums: {
       room_acquisition_complexity:

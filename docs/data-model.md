@@ -214,9 +214,9 @@ The fourth table (#53). The room list is refreshed lazily, at most once a day fo
 | `id` | `boolean` | PK | `true` | `check (id)`: only one row can exist. The migration inserts it, so a claim is always one `update`. |
 | `last_synced_at` | `timestamptz` | null | – | Set by `apply_room_sync()`. Null = never synced. |
 | `last_attempt_at` | `timestamptz` | null | – | Set by `claim_room_sync_attempt()`. |
-| `semester_safe_until` | `timestamptz` | null | – | The admin-set start of the next-semester warning (#82, #20 Decisions: "Admin sets a date"): the UTC instant of Tallinn midnight on the first day that gets the warning. Null = not set, the fallback rule in `src/lib/semester/` applies. Not checked to be a Tallinn midnight; the backend rounds a time of day down (#20, **Unconfirmed**). Written by the service role for now (SQL Editor); by admins once #72 adds `is_admin()` and #73 the panel. Kept in this one-row table instead of a new one (**Unconfirmed**). |
+| `semester_safe_until` | `timestamptz` | null | – | The admin-set start of the next-semester warning (#82, #20 Decisions: "Admin sets a date"): the UTC instant of Tallinn midnight on the first day that gets the warning. Null = not set, the fallback rule in `src/lib/semester/` applies. Not checked to be a Tallinn midnight; the backend rounds a time of day down (#20, **Unconfirmed**). Written by an admin through `set_semester_safe_until()` (#72, 4.8), or by the service role directly. Kept in this one-row table instead of a new one (**Unconfirmed**). |
 
-Row level security is on with no policies, and `anon` and `authenticated` have no privileges. The functions below are `security definer`, `set search_path = ''`, and only `service_role` may execute them (`revoke … from public, anon, authenticated`), except `get_semester_safe_until()`.
+Row level security is on with no policies, and `anon` and `authenticated` have no privileges. The functions below are `security definer`, `set search_path = ''`, and only `service_role` may execute them (`revoke … from public, anon, authenticated`), except `get_semester_safe_until()` and the admin function in 4.8.
 
 - `claim_room_sync_attempt(p_now timestamptz, p_min_gap_ms bigint) returns boolean`: one `update … set last_attempt_at = p_now where last_attempt_at is null or last_attempt_at <= p_now - gap`. Postgres re-checks the condition under the row lock, so of two simultaneous claims one wins. The caller gives the time, as the backend's contract does (`claimAttempt(now, minGapMs)`, #54), and the gap's end is included (**Unconfirmed**). The PGlite tests run on one connection, so they cannot prove real concurrency; the backend's integration test against local Supabase does (#53).
 - `get_room_sync_state(out last_synced_at, out last_attempt_at)`: the row, returned by PostgREST as one object. PostgREST writes times as `…+00:00`; the backend's adapter converts them to its `…Z` form.
@@ -232,6 +232,16 @@ Applies one sync, planned by the backend (`RoomSyncPlan` in `src/lib/rooms/plan.
 4. `room_sync_state.last_synced_at = p_synced_at where id` (not `last_attempt_at`). The `where id` was added by `20261202120000_fix_apply_room_sync_where.sql` (#67, see section 6).
 
 Rows the plan does not name, such as the seed `DEMO-` rooms, stay as they are (#54 plan.ts: "Rows without an ASIO id are left alone"). **Unconfirmed:** a plan of the wrong shape, or a code or ASIO id twice in `upserts`, is rejected with an error; an unknown code in `release` or `deactivate` changes nothing; other keys such as `counts` are ignored; any failing row rolls the whole sync back. Same privileges as 4.6.
+
+### 4.8 Admins and `is_admin()`
+
+A few admins sign in with email and password (#72) to use the admin panel (#73). Everyone else stays anonymous.
+
+- **Who is an admin.** A user whose `auth.users.raw_app_meta_data` holds `"role": "admin"`. Supabase copies it into the JWT as `app_metadata`. Only the service role (dashboard SQL or the Auth admin API) can set it; a user can change only their own `user_metadata`, which `is_admin()` ignores. No admins table (the database & quality role's choice, **Unconfirmed** against #72's "An `admins` table"). How to add one: README.
+- **`is_admin() returns boolean`**: true when the caller's JWT has `app_metadata.role = 'admin'` and is not anonymous. `stable`, `security definer`, `set search_path = ''`. Executable by `anon`, `authenticated` and `service_role`, so policies can use it; the service role itself is not an admin. The role comes from the JWT, so a grant or revoke takes effect at the admin's next sign-in or token refresh (at most an hour, **Unconfirmed**).
+- **`set_semester_safe_until(p_safe_until timestamptz) returns void`** (#82): admins only (`insufficient_privilege` otherwise), `security definer`, `set search_path = ''`, `update … where id`. Null clears the date. Executable by `authenticated` only.
+- Every `security definer` function that writes for an admin checks `is_admin()` itself; a Server Action's check is not enough (#72, #87).
+- **Later:** the row level security for `room_class_rules` and the per-room overrides uses `is_admin()` when #69 adds them.
 
 ## 5. JSON shapes
 
@@ -376,14 +386,14 @@ The database only checks that `result` is a JSON object; its content belongs to 
 
 ## 6. Row level security
 
-- **Anonymous sign-in.** Users never create accounts. `ensureAnonymousSession` gives every browser its own `auth.uid()` and the `authenticated` role. The `anon` role (no session) gets no table access and cannot run `event_type_popularity()`. Decided in #40 (not merged yet): the browser gets its session, kept in a cookie, when the room catalogue is first read as the form loads ("Cookie session on page load"); a returning browser keeps its user.
+- **Anonymous sign-in.** Users never create accounts; the only exception is the admins (4.8). `ensureAnonymousSession` gives every browser its own `auth.uid()` and the `authenticated` role. The `anon` role (no session) gets no table access and cannot run `event_type_popularity()`. Decided in #40 (not merged yet): the browser gets its session, kept in a cookie, when the room catalogue is first read as the form loads ("Cookie session on page load"); a returning browser keeps its user.
 - **Privileges first, policies second.** As in the previous project, Supabase's default `grant all` to `anon` and `authenticated` is revoked and only the needed privileges are granted, so a wrong policy cannot expose more.
 - **Service role** bypasses RLS and is used only in server code: `createAdminClient()` in `src/lib/supabase/admin.ts` (#57), with `SUPABASE_SECRET_KEY` from the server environment (the shell locally, Vercel env when deployed), never in `.env.local`, the repository or the client. The file imports `server-only`, so a Client Component cannot import it.
 
 | Table | `authenticated` privileges | Policies |
 |---|---|---|
 | `rooms` | `select` | Everyone signed in can read, inactive rooms too. No insert, update or delete from clients. |
-| `room_sync_state` | none | RLS on, no policies. Only the service role, through the functions in 4.6 and 4.7; everyone reads `semester_safe_until` through `get_semester_safe_until()`. |
+| `room_sync_state` | none | RLS on, no policies. Only the service role, through the functions in 4.6 and 4.7; admins write `semester_safe_until` through `set_semester_safe_until()` (4.8); everyone reads `semester_safe_until` through `get_semester_safe_until()`. |
 | `saved_groups` | `select`, `insert`, `update (name, items)`, `delete` | All four: `owner_id = (select auth.uid())`. Another user's rows are invisible and unchangeable. |
 | `searches` | `select`, `insert`, `update (name)`, `delete` | All four: owner only. The insert check also requires `status = 'pending'`, `result is null`, `error is null`, so a client cannot fake a result. `status`, `result`, `error` are changed by the server code with the service role; `started_at` only by its trigger (4.3). |
 
