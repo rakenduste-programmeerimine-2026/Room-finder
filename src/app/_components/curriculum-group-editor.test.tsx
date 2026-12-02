@@ -121,10 +121,10 @@ describe("CurriculumGroupEditor", () => {
     await user.click(row().getByRole("checkbox", { name: "DEMOINF.201 Demo andmebaasid" }));
     await user.click(screen.getByRole("button", { name: "DEMOINF-2: ained valitud" }));
 
-    expect(row().getAllByRole("listitem")[0]).toHaveTextContent("Ained:Demo andmebaasidDemo statistika");
+    expect(row().getAllByRole("listitem")[0]).toHaveTextContent("Ained:Demo statistika×Demo andmebaasid×"); // order added
+    await user.click(screen.getByRole("button", { name: "DEMOINF-2: eemalda aine DEMOINF.203" }));
     await user.click(screen.getByRole("button", { name: "DEMOINF-2: vali aineid" }));
     await user.click(row().getByRole("checkbox", { name: "DEMOINF.201 Demo andmebaasid" }));
-    await user.click(row().getByRole("checkbox", { name: "DEMOINF.203 Demo statistika" }));
     expect(row().getByText("kõik ained")).toBeInTheDocument();
   });
 
