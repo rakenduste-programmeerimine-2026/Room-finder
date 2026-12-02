@@ -41,6 +41,8 @@ Acceptance criteria:
 - Given a name with spaces around it, when I save, then it is saved without them.
 - Given a name of 0 or 101 characters, only spaces, or one I already use, when I save, then I stay in the editor with an error toast and my changes.
 - Given 0 rooms, when I save, then I stay in the editor with an error toast; given 200 rooms, then "+ Lisa" is disabled.
+- Given a room that ASIO lists with "*", then it is marked "kehtivad kasutuspiirangud" in the editor, on the form and in the result; given a room ASIO no longer lists, then it is not offered, and in a saved group it is marked "pole enam ASIOs" (#55).
+- Given the room list's refresh is allowed, when I press "Uuenda ruumide nimekirja", then the list is read from ASIO, the rooms are read again and the button stays off; given it was refreshed in the last 24 hours, then the button is off with the time from which it is allowed again, in Tallinn time (#55, #54; automaton: [room list refresh button](automata/room-refresh-button.md)).
 - Given the save request fails, when I save, then I stay in the editor with an error toast and my changes.
 - Given unsaved changes, when I cancel, then I return to the form and the saved group is unchanged.
 
