@@ -20,6 +20,48 @@ describe("solverFromEnv", () => {
   it("builds the HTTP solver when both are set", () => {
     expect(solverFromEnv({ SOLVER_URL: "https://example.test/api/solve", SOLVER_SECRET: "test-only" })).toHaveProperty("solve");
   });
+
+  describe("on Vercel (#45)", () => {
+    afterEach(() => vi.unstubAllGlobals());
+    const problem = { roomFit: [1], roomRank: [0], startClash: [0], pairRoom: [0], pairStart: [0] };
+    /** The URL and headers of the one solver call. */
+    const call = async (env: Record<string, string | undefined>) => {
+      const fetch = vi.fn(async () => new Response(JSON.stringify({ pair: 0 }), { status: 200 }));
+      vi.stubGlobal("fetch", fetch);
+      await solverFromEnv(env).solve(problem);
+      const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+      return { url, headers: init.headers as Record<string, string> };
+    };
+
+    it("calls the same deployment's /api/solve when SOLVER_URL is unset", async () => {
+      const { url } = await call({ VERCEL_URL: "room-finder-abc.vercel.app", SOLVER_SECRET: "test-only" });
+      expect(url).toBe("https://room-finder-abc.vercel.app/api/solve");
+    });
+
+    it.each([["SOLVER_URL wins over VERCEL_URL", "https://example.test/api/solve"], ["an empty SOLVER_URL falls back", ""]])(
+      "%s",
+      async (_name, solverUrl) => {
+        const { url } = await call({ SOLVER_URL: solverUrl, VERCEL_URL: "room-finder-abc.vercel.app", SOLVER_SECRET: "test-only" });
+        expect(url).toBe(solverUrl || "https://room-finder-abc.vercel.app/api/solve");
+      },
+    );
+
+    it("sends the secret, and the protection bypass only when it is set", async () => {
+      const env = { VERCEL_URL: "room-finder-abc.vercel.app", SOLVER_SECRET: "test-only" };
+      const plain = await call(env);
+      expect(plain.headers).toMatchObject({ authorization: "Bearer test-only" });
+      expect(plain.headers).not.toHaveProperty("x-vercel-protection-bypass");
+      expect((await call({ ...env, VERCEL_AUTOMATION_BYPASS_SECRET: "" })).headers).not.toHaveProperty("x-vercel-protection-bypass");
+      expect((await call({ ...env, VERCEL_AUTOMATION_BYPASS_SECRET: "bypass-test" })).headers).toMatchObject({
+        authorization: "Bearer test-only",
+        "x-vercel-protection-bypass": "bypass-test",
+      });
+    });
+
+    it("still refuses to run without SOLVER_SECRET", () => {
+      expect(() => solverFromEnv({ VERCEL_URL: "room-finder-abc.vercel.app" })).toThrow(expect.objectContaining({ code: "not_configured" }));
+    });
+  });
 });
 
 describe("serviceClient", () => {

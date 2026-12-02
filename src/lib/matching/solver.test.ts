@@ -26,6 +26,14 @@ describe("httpSolver", () => {
     expect(url).toBe("https://x/api/solve");
     expect(init.headers).toMatchObject({ authorization: "Bearer s3cret" });
     expect(JSON.parse(init.body as string)).toEqual(problem);
+    expect(init.headers).not.toHaveProperty("x-vercel-protection-bypass");
+  });
+
+  it("sends the Vercel protection bypass when given (#45)", async () => {
+    const fetch = reply(200, { pair: 2 });
+    await httpSolver({ url: "https://x/api/solve", secret: "s3cret", protectionBypass: "bypass", fetch }).solve(problem);
+    const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.headers).toMatchObject({ authorization: "Bearer s3cret", "x-vercel-protection-bypass": "bypass" });
   });
 
   it.each([

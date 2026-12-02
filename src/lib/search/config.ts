@@ -8,12 +8,17 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { Database } from "@/lib/supabase/database.types";
 import { SearchError } from "./search";
 
-/** CP-SAT over HTTP (#22); `SOLVER_URL` and `SOLVER_SECRET` are set in Vercel (#45, #57). */
+/**
+ * CP-SAT over HTTP (#22, #45). `SOLVER_URL` wins; without it, on Vercel the solver is the same
+ * deployment's `/api/solve` (`VERCEL_URL`). `SOLVER_SECRET` is a server-only Vercel secret, and
+ * `VERCEL_AUTOMATION_BYPASS_SECRET` (set by Vercel when Protection Bypass for Automation is on)
+ * passes Deployment Protection.
+ */
 export function solverFromEnv(env: Record<string, string | undefined> = process.env, timeoutMs?: number): Solver {
-  const url = env.SOLVER_URL;
+  const url = env.SOLVER_URL || (env.VERCEL_URL ? `https://${env.VERCEL_URL}/api/solve` : undefined);
   const secret = env.SOLVER_SECRET;
-  if (!url || !secret) throw new SearchError("not_configured", "SOLVER_URL or SOLVER_SECRET is not set");
-  return httpSolver({ url, secret, timeoutMs });
+  if (!url || !secret) throw new SearchError("not_configured", "SOLVER_URL (or VERCEL_URL) or SOLVER_SECRET is not set");
+  return httpSolver({ url, secret, timeoutMs, protectionBypass: env.VERCEL_AUTOMATION_BYPASS_SECRET || undefined });
 }
 
 /**
