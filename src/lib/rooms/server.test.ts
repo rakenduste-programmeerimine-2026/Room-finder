@@ -46,6 +46,56 @@ describe("handleRefresh", () => {
   });
 });
 
+describe("handleRefresh's onRefreshed (the catalogue refresh, #48)", () => {
+  const base = { userId: async () => "u1", fetchRoomList: async () => list, now: at };
+
+  it("runs once after a refresh that ran and succeeded", async () => {
+    const onRefreshed = vi.fn();
+    const store = createMemoryRoomStore();
+    expect(await handleRefresh({ ...base, store: () => store, onRefreshed })).toMatchObject({ ok: true, refreshed: true });
+    expect(onRefreshed).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["1 ms under 24 h after the last attempt: the gate refuses", "2026-11-30T09:59:59.999Z", false],
+    ["exactly 24 h after the last attempt: the gate opens", "2026-11-30T10:00:00Z", true],
+  ] as const)("%s", async (_name, second, runs) => {
+    const store = createMemoryRoomStore();
+    await handleRefresh({ ...base, store: () => store });
+    const onRefreshed = vi.fn();
+    expect(await handleRefresh({ ...base, store: () => store, now: () => second, onRefreshed })).toMatchObject({ ok: true, refreshed: runs });
+    expect(onRefreshed).toHaveBeenCalledTimes(runs ? 1 : 0);
+  });
+
+  it.each([
+    ["no session", { userId: async () => null }],
+    ["not configured (#57)", { store: () => { vi.stubEnv("SUPABASE_SECRET_KEY", ""); return roomStore(); } }],
+    ["ASIO down", { fetchRoomList: async (): Promise<AsioRoom[]> => { throw new Error("down"); } }],
+  ] as const)("does not run when the refresh fails: %s", async (_name, overrides) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const onRefreshed = vi.fn();
+    const store = createMemoryRoomStore();
+    expect(await handleRefresh({ ...base, store: () => store, onRefreshed, ...overrides })).toMatchObject({ ok: false });
+    expect(onRefreshed).not.toHaveBeenCalled();
+  });
+
+  it("does not run when ASIO's list looked truncated and was not used", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const onRefreshed = vi.fn();
+    const store = createMemoryRoomStore(Array.from({ length: 4 }, (_, i) => ({ code: `DEMO-${i}`, asioId: String(i), capacity: 30, restricted: false, active: true, asioClass: null })));
+    expect(await handleRefresh({ ...base, store: () => store, onRefreshed })).toMatchObject({ ok: false });
+    expect(onRefreshed).not.toHaveBeenCalled();
+  });
+
+  it("logs its error and still answers the successful room refresh", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const store = createMemoryRoomStore();
+    const result = await handleRefresh({ ...base, store: () => store, onRefreshed: () => { throw new Error("tag"); } });
+    expect(result).toEqual({ ok: true, refreshed: true, lastSyncedAt: "2026-11-29T10:00:00Z", nextRefreshAt: null });
+    expect(log).toHaveBeenCalledWith("Refresh side effect failed", expect.any(Error));
+  });
+});
+
 describe("syncRoomsIfDueAfter", () => {
   it("schedules the sync instead of running it, and stays silent while the store is not configured", async () => {
     const tasks: (() => Promise<void>)[] = [];
