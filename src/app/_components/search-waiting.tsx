@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { count } from "@/app/_lib/format";
+import type { UtcInstant } from "@/app/_lib/time/tallinn";
 import { Check } from "./icons";
 import { ghostButton } from "./styles";
 
@@ -11,8 +12,8 @@ export type SearchWaitingProps = {
   step: WaitingStep;
   roomCount: number;
   curriculumCount: number;
-  /** When "Leia aeg ja ruum" was pressed, as a UTC instant. */
-  since: string | null;
+  /** When "Leia aeg ja ruum" was pressed. */
+  since: UtcInstant | null;
   onCancel: () => void;
 };
 

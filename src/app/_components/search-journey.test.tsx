@@ -194,7 +194,11 @@ describe("SearchJourney", () => {
     await user.click(search());
     expect(screen.getByText("Aega kulunud: 0:00")).toBeInTheDocument();
 
-    await later(65_000);
+    await later(59_000);
+    expect(screen.getByText("Aega kulunud: 0:59")).toBeInTheDocument();
+    await later(1_000);
+    expect(screen.getByText("Aega kulunud: 1:00")).toBeInTheDocument();
+    await later(5_000);
     expect(screen.getByText("Aega kulunud: 1:05")).toBeInTheDocument();
     expect(step()).toBe("Kogun ASIOst andmeid (2 ruumi) ja arvutan parima aja ja ruumi");
   });
