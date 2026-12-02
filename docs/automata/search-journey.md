@@ -77,8 +77,8 @@ S is the first local (Europe/Tallinn) date that gets the next-semester warning; 
 | Waiting | status check | `pending` or `running` | Waiting | [UNDERSTANDING] (data model `searches.status`) |
 | Waiting | status check | `done` and `result.best` is set | Result | [UNDERSTANDING] |
 | Waiting | status check | `done` and `result.best` is null | NoResult | [UNDERSTANDING] |
-| Waiting | status check | `failed`, or no answer after 2 minutes | Composing, error toast, inputs kept | [UNDERSTANDING] (UI-3) |
-| Waiting | status check fails (no answer from the backend) | – | Waiting; checked again 2 s later, until the 2 minutes are over | [UNDERSTANDING] |
+| Waiting | status check | `failed` (the backend fails a search still running after 300 s), or no answer after 5.5 minutes | Composing, error toast with the backend's text when it gives one, inputs kept | [REQUIREMENT #23] "Use Vercel's 300 s (Recommended)", "Tighten + stuck rule (Recommended)"; [REQUIREMENT #58] "Jah, backendi tekst (Recommended)"; the 5.5 minutes are [UNDERSTANDING] (#58) |
+| Waiting | status check fails (no answer from the backend) | – | Waiting; checked again 2 s later, until the 5.5 minutes are over | [UNDERSTANDING] |
 | Waiting | "Katkesta ootamine" | – | Composing, inputs kept | [UNDERSTANDING] |
 | Waiting | status check | `done`, `result.best` is set and `result.warnings` holds `next_semester` | Result, a warning toast and the warning in the "Hoiatused" box | Toast: [REQUIREMENT #27] "Frontend kasutab toastify-d hoiatusteks." Box: [UNDERSTANDING] (frame 07) |
 | Result | "Muuda sisendeid" | – | Composing with the same inputs | [UNDERSTANDING] |
@@ -136,7 +136,7 @@ On Checking → Accepted, "Kasuta koos käsitsi sisestatud aegadega" is turned o
 ## Unknowns
 
 - Waiting + "Katkesta ootamine": does the search keep running on the server, and can the user return to it? (UI-3)
-- Submitting + the request never answers, or Waiting + a status check never answers: the 2-minute limit starts only in Waiting and the next check waits for the previous answer, so the user stops waiting by hand (#27 Unconfirmed decisions).
+- Submitting + the request never answers, or Waiting + a status check never answers: the 5.5-minute limit starts only in Waiting and the next check waits for the previous answer, so the user stops waiting by hand (#27 Unconfirmed decisions).
 - Waiting, Submitting or Result + page reload or closed tab: can the UI resume by search id, for example `/otsing/<id>`?
 - Submitting + the button pressed twice: the UI sends one search, but does the backend need an idempotency key?
 - Any state + anonymous session lost (new browser, cleared site data): saved groups are not visible any more. Is a warning needed?

@@ -159,8 +159,9 @@ As an organiser, I want to see that the search is running, so that I know the ap
 Acceptance criteria:
 - Given a pending or running search, when I wait, then the loading screen shows progress and "Katkesta ootamine": "Salvestan otsingu" while the search is sent, "Ootan järjekorras" while it is `pending`, "Kogun ASIOst andmeid … ja arvutan parima aja ja ruumi" while it is `running`.
 - Given a status check that gets no answer, then the next check follows 2 s later.
-- Given a failed search, when the status arrives, then I return to the form with my inputs and an error toast.
-- Given no answer after 2 minutes, then I return to the form with my inputs and an error toast (UI-3, working assumption).
+- Given a waiting search, then the loading screen shows the time since I pressed "Leia aeg ja ruum" (#58).
+- Given a failed search, when the status arrives, then I return to the form with my inputs and an error toast with the backend's text, or a general one if it gives none (#58).
+- Given a search still running after 300 s, then the backend reports it failed (#23); given no answer at all after 5.5 minutes, then I return to the form with my inputs and an error toast (UI-3, #58).
 - Given I press "Katkesta ootamine", then I return to the form with my inputs.
 
 ### US-012: See the best time and room
