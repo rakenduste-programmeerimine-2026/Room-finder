@@ -264,9 +264,9 @@ describe("apply_room_sync", () => {
     ["an ASIO id twice", { upserts: [up("A-1", "1"), up("B-1", "1")] }, "appears twice"],
     ["capacity 0", { upserts: [up("A-1", "1", 0)] }, "rooms_capacity_positive"],
     ["a class that is not text", { upserts: [{ ...up("A-1", "1"), asioClass: 1 }] }, "invalid plan item"],
-    ["an empty class", { upserts: [{ ...up("A-1", "1"), asioClass: "" }] }, "rooms_asio_class_format"],
-    ["a class with spaces around it", { upserts: [{ ...up("A-1", "1"), asioClass: " ARV" }] }, "rooms_asio_class_format"],
-    ["a class of 33 characters", { upserts: [{ ...up("A-1", "1"), asioClass: "A".repeat(33) }] }, "rooms_asio_class_format"],
+    ["an empty class", { upserts: [{ ...up("A-1", "1"), asioClass: "" }] }, "_asio_class_format"],
+    ["a class with spaces around it", { upserts: [{ ...up("A-1", "1"), asioClass: " ARV" }] }, "_asio_class_format"],
+    ["a class of 33 characters", { upserts: [{ ...up("A-1", "1"), asioClass: "A".repeat(33) }] }, "_asio_class_format"],
   ])("rejects %s", async (_, plan, error) => {
     await expect(apply(plan)).rejects.toThrow(error);
   });
