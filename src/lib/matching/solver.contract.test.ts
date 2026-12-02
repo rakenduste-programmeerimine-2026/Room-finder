@@ -86,6 +86,8 @@ describe("OR-Tools CP-SAT solver (api/solve.py)", () => {
       buildProblem(hardestSemester()).problem,
       buildProblem(hardestSemester({ windows: "teaching-weekdays", attendees: null })).problem,
       buildProblem(hardestSemester({ windows: "everything", attendees: 40, autumnBreak: true })).problem,
+      // Whole days: events cross midnight, near the start cap (#65).
+      buildProblem(hardestSemester({ windows: "round-the-clock", attendees: 40 })).problem,
       // Problems where the clash cost decides (no clash-free start), with the spring break and the irregular grid.
       buildProblem(hardestSemester({ windows: "teaching-weekdays", attendees: null }, 7)).problem,
       buildProblem(hardestSemester({ windows: "teaching-weekdays", attendees: 40, springBreak: true })).problem,

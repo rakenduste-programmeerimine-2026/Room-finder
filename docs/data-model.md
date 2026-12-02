@@ -13,7 +13,7 @@ The database stores four things:
 | `saved_groups` | A user's saved, named and ranked groups: room groups (1.1) and curriculum and course groups (1.3). | The owner (`auth.uid()`). |
 | `searches` | One search: a snapshot of every input (rooms, complexity weights, event type, nested time windows, curricula, CSV file name) and its status and result. | The owner creates it; the server code writes the status and the result. |
 
-Lists, rankings and the nested time intervals are `jsonb` inside these rows. Data that changes often in ASIO (room bookings, class times) and the curriculum and course catalogue are not stored in the database; the scraper reads them live and caches the parsed pages for 2 hours in Vercel's Runtime Cache, outside the database (#16; decided in #21, PR #56).
+Lists, rankings and the nested time intervals are `jsonb` inside these rows. Data that changes often in ASIO (room bookings, class times) and the curriculum and course catalogue are not stored in the database; the scraper reads them live and caches the parsed pages in Vercel's Runtime Cache, outside the database: bookings for 2 hours (#16; decided in #21, PR #56); the catalogue once per Tallinn calendar month, so also at each semester start, read lazily on the month's first request and renewed by the room list's once-a-day manual refresh (#48, following #54's rules), and each course search for a day (#48 Unconfirmed decisions).
 
 ## 2. Requirements coverage
 
@@ -36,7 +36,7 @@ Source: the team task description (backend role), quoted in issue #6 and in the 
 | 1.1 | Event types ordered by popularity in the UI | Function `event_type_popularity()` returns only `(event_type, use_count)`: the types in `rooms.event_types`, types used by at least 2 different users, and the caller's own types; `use_count` counts all users' searches (section 4.4). |
 | 1.2 | Time tool: several days, several ranges per day | `searches.time_windows`: period → day → range → slot (section 5.4). |
 | 1.2 | Warning when the request concerns next semester's classes | The warning applies from an admin-set date, stored by #82 (`PLACEHOLDER(#82)`), or else from the start of the first semester (1 Feb or 1 Sep, Tallinn midnight) that is not yet safe; a semester is safe from 2 months before it starts (#20). The rule is in `src/lib/semester/`, read by the UI through GET /api/semester. The search's warning in `searches.result.warnings` (#23) and the room sync (#54) still use their own copies, `PLACEHOLDER(#20)`, until they switch to it after #20 is merged. |
-| 1.3 | Optionally choose curricula and courses (structure as in ASIO) | `searches.curricula` (snapshot of the choice, ranked). The catalogue itself is read live from ASIO (**Unconfirmed**, open question). |
+| 1.3 | Optionally choose curricula and courses (structure as in ASIO) | `searches.curricula` (snapshot of the choice, ranked). The catalogue itself is read live from ASIO (#48): every group of the degree-level tabs ("Everything ASIO lists"); courses through ASIO's typed course search ("Typed course search"). |
 | 1.3 | Choose an earlier group, change it, save under a new name | `saved_groups` with `kind = 'curriculum'`; "save under a new name" inserts a new row. Unique name per owner and kind. |
 | 1.3 | Rank curricula | Array order in `saved_groups.items` and `searches.curricula`. |
 | 1.3 | A curriculum = university, building, institute, degree level, speciality, track | Fields of a curriculum item (section 5.2). |
@@ -250,9 +250,9 @@ type CourseRef = { code: string; name: string };
 type CurriculumItem = {
   asio_id?: string;        // the ASIO study-year group, e.g. "IFIFB-1"; required in practice: the UI always sets it (#32), and a search fails without it (#23, **Unconfirmed**)
   university: string;      // "TLÜ"
-  building: string;        // "Peahoone"
-  institute: string;       // "DTI"
-  degree_level: string;    // "Bakalaureuseõpe"
+  building: string;        // "Peahoone"; "teadmata" from ASIO until admins fill it (#48, #73)
+  institute: string;       // "DTI"; "teadmata" from ASIO until admins fill it (#48, #73)
+  degree_level: string;    // "Bakalaureuseõpe"; from ASIO: its tab label, e.g. "Bakalaureuse ja integr.õpe" (#48)
   programme: string;       // eriala, "Informaatika"
   specialisation?: string; // suund, "Tarkvaraarendus"
   courses?: CourseRef[];   // absent or empty = the whole curriculum
@@ -395,7 +395,7 @@ The database only checks that `result` is a JSON object; its content belongs to 
 | `searches` inputs | The user (1.1–1.3) and the backend (1.4: parsed CSV into `time_windows`, `csv_filename`). |
 | `searches.status`, `result`, `error` | The backend with the service role, after the scraper and the solver run (decided in #23, not merged yet): `error` holds a short Estonian message (#23 Decisions: "Estonian text"), and a search still running 300 s after it started is shown as failed ("Tighten + stuck rule"). **Unconfirmed** (#23): the atomic claim, and that the 300 s count from the last change and cover pending searches too. The server-only client exists (`createAdminClient()`, #57), and `searches.started_at` (#57) now records the real start, which a rename no longer resets; the backend's stuck rule still counts from `updated_at` until it switches to `coalesce(started_at, created_at)` (follow-up for the role that owns it). |
 | Bookings and class times | ASIO, read live by the scraper; not stored in the database. Cached across searches per (resource, Tallinn week) for 2 hours in Vercel's Runtime Cache (decided in #16: "use caching"; #21: "Vercel remote cache", 2 hours; PR #56). |
-| Curriculum and course catalogue | ASIO, read live by the scraper (**Unconfirmed**); only the user's choices are stored. |
+| Curriculum and course catalogue | ASIO, read live by the scraper (#48); only the user's choices are stored. |
 | Default complexity weights, semester start | Weights: code constants in `src/lib/matching/types.ts` (#22). Semester: the fallback rule in `src/lib/semester/` and an admin-set date in the database (#20, #82). |
 
 ## 8. Time rules
@@ -414,7 +414,7 @@ The database only checks that `result` is a JSON object; its content belongs to 
 | Q3 | Default complexity weights and meaning | 1 = no penalty, 0 = excluded (#22); values in 5.3; one weight per class per search, no per-room override. | Backend |
 | Q4 | Are `rooms.event_types` needed? | Yes, to link a room to suitable event types and to seed the popularity list; can be dropped if unused. | Backend |
 | Q5 | Source of semester dates for the next-semester warning | **Answered (#20):** "Admin sets a date", with a fallback ("no warn untill 2 months before"). ~~Code constant or environment variable, or read from ASIO. Not a table.~~ The admin's date needs one stored setting (#82); the rule is in `src/lib/semester/`. The copies in #23 and #54 switch to it after #20 is merged. | Backend |
-| Q6 | Source of the curriculum and course list | Read live from ASIO by the scraper (#48); the database stores only the user's choices. A curriculum item is one ASIO study-year group (#32). | Backend |
+| Q6 | Source of the curriculum and course list | **Answered (#48):** read live from ASIO; the database stores only the user's choices. A curriculum item is one ASIO group (#32); the picker lists every group of the degree-level tabs. ASIO has no course list per group, so courses come from ASIO's course search by code or name ("Typed course search"). ASIO gives no institute or building: they are "teadmata" and the university "TLÜ" until admins fill them ("\"teadmata\" now, admins fill later (Recommended)", #73). | Backend |
 | Q7 | History of results | Searches stay until the owner deletes them; no automatic clean-up. | Team |
 | Q8 | Event length and attendee count | New columns `duration_minutes` (required) and `attendees` (optional); not in the task text but needed by the solver and the capacity data. | Backend |
 | Q9 | Production room catalogue | **Answered (#54):** "beginning of semester, once a month with the option to request a refresh in the frontend once a day", "Lazy, no scheduler", "Keep, mark inactive". Database side built in #53 (4.1, 4.6, 4.7); the backend's sync is not merged yet. | Backend |

@@ -3,7 +3,8 @@ import { match } from "./match";
 import { buildProblem } from "./problem";
 import { enumerationSolver, type Solver } from "./solver";
 import { bruteForceBest, maxRoomsPerStart, randomInput } from "./testing/random-input";
-import { hardestSemester } from "./testing/tlu-model";
+import { hardestSemester, tallinn } from "./testing/tlu-model";
+import { toInstant } from "./intervals";
 import type { MatchInput } from "./types";
 
 const day = { start: "2026-11-30T22:00:00Z", end: "2026-12-01T22:00:00Z" };
@@ -228,15 +229,26 @@ describe("match, cases found by the test audit", () => {
     expect(once).toMatchObject({ room: 0, start: "2026-12-01T08:45:00Z" });
   });
 
+  // Local Tallinn days as UTC windows; a slice keeps every day that overlaps one, whatever its
+  // bounds: the tool's Tallinn days, the CSV's UTC days and its long weekend days (#65).
+  const localDays = (first: string, count: number, step = 1): [string, string][] =>
+    Array.from({ length: count }, (_, i) => {
+      const date = new Date(Date.parse(`${first}T00:00:00Z`) + i * step * 86_400_000).toISOString().slice(0, 10);
+      const next = new Date(Date.parse(`${date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+      return [toInstant(tallinn(date, 0)), toInstant(tallinn(next, 0))];
+    });
+
   it.each([
-    // Day keys are local midnights in UTC, a day before the local date at 21:00Z or 22:00Z.
-    ["three weekdays of week 6", (day: string) => day >= "2026-11-08" && day < "2026-11-11"],
-    ["the first four Sundays, weekend sessions included", (day: string) => day < "2026-10-26" && new Date(Date.parse(day) + 3 * 3_600_000).getUTCDay() === 0],
-    ["the last three days, across the spring change", (day: string) => day >= "2027-03-25"],
-  ])("matches a brute force on the realistic TLÜ data over %s", async (_name, keep) => {
+    ["three weekdays of week 6", localDays("2026-11-09", 3)],
+    ["the first four Sundays, weekend sessions included", localDays("2026-10-04", 4, 7)],
+    ["the last three days, across the spring change", localDays("2027-03-25", 3)],
+    // Week 2: a CSV Thursday 22–24 Z touching Friday 00–01 Z, and a weekend CSV day (#65).
+    ["Thursday to Sunday of week 2, across UTC midnight", localDays("2026-10-08", 4)],
+  ])("matches a brute force on the realistic TLÜ data over %s", async (_name, windows) => {
     const full = hardestSemester({ windows: "everything", attendees: 40 });
+    const overlaps = (d: { start: string; end: string }) => windows.some(([from, to]) => d.start < to && d.end > from);
     const timeWindows = full.timeWindows
-      .map((period) => ({ ...period, days: period.days.filter((d) => keep(d.start)) }))
+      .map((period) => ({ ...period, days: period.days.filter(overlaps) }))
       .filter((period) => period.days.length > 0);
     const slice = { ...full, timeWindows };
     const result = (await match(slice, enumerationSolver)).best;
