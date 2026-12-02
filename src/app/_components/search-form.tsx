@@ -123,7 +123,7 @@ export function SearchForm({ onSubmit, active }: SearchFormProps) {
     (Array.isArray(list) && list.find((g) => g.id === id)?.name) || null;
   const times = candidateTimes(manual, upload.csv, upload.together);
   const weightChanges = changedWeights(weights);
-  // The backend's estimate (#50): no request, so it is worked out on every render.
+  // The backend's estimate (#50): no request, and one date conversion per candidate day.
   const fetches = times.ok && roomCodes.length > 0
     ? backend.searchLimits.fetches({ curricula: chosenCurricula.length, rooms: roomCodes.length, windows: times.windows })
     : null;

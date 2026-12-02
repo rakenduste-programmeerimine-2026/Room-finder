@@ -29,8 +29,9 @@ export function SearchSummary({ rows, checks, onSubmit }: SearchSummaryProps) {
       <h2 id="kokkuvote" className="text-xl font-normal">Kokkuvõte</h2>
       <InputSummary rows={rows} />
       <ul aria-label="Kohustuslikud osad" className="flex flex-col gap-1.5 text-sm">
-        {checks.map((check) => (
-          <li key={check.text}>
+        {checks.map((check, i) => (
+          // By place, so a failing item whose text changes keeps its button and the focus.
+          <li key={`${check.target}-${i}`}>
             {check.ok ? (
               <span className="flex items-center gap-2">
                 <span className="text-success"><CheckIcon /></span>
