@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AsioGroup } from "@/app/_ports/ports";
 import {
+  courseQuery,
   curriculumName,
   curriculumOf,
   curriculumPath,
@@ -111,5 +112,20 @@ describe("chosen curricula", () => {
 
   it("lists different values in their first order", () => {
     expect(distinct(["Bakalaureuseõpe", "Magistriõpe", "Bakalaureuseõpe"])).toEqual(["Bakalaureuseõpe", "Magistriõpe"]);
+  });
+});
+
+describe("courseQuery", () => {
+  it.each([
+    ["ab", { ok: false, reason: "too_short" }],
+    ["  ab  ", { ok: false, reason: "too_short" }],
+    ["  a   b  ", { ok: true, text: "a b" }],
+    ["abc", { ok: true, text: "abc" }],
+    ["  Demo 	  sta ", { ok: true, text: "Demo sta" }],
+    ["õ".repeat(64), { ok: true, text: "õ".repeat(64) }],
+    ["õ".repeat(65), { ok: false, reason: "too_long" }],
+    ["õ".repeat(64), { ok: true, text: "õ".repeat(64) }], // composed, then counted
+  ])("%j: %j", (raw, expected) => {
+    expect(courseQuery(raw)).toEqual(expected);
   });
 });
