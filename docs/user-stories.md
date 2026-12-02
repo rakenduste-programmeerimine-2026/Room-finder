@@ -118,7 +118,7 @@ Acceptance criteria:
 
 ### US-009: Choose, rank and save curricula and courses
 
-Automaton: search journey, Composing → CurriculumGroupEditor → Composing, and CurriculumGroupEditor → CurriculumGroupEditor
+Automaton: search journey, Composing → CurriculumGroupEditor → Composing, and CurriculumGroupEditor → CurriculumGroupEditor; [course search](automata/course-search.md)
 Source: [REQUIREMENT #32] "Kasutaja saab valida kas varem kokkupandud gruppide seast, valida grupi ja tagantjärele muuta seda ning uue nimega salvestada ja eelisjärjekorra õppekavade vahel koostada."
 
 As an organiser, I want to pick curricula and optionally courses whose classes the event must avoid, and rank them, so that the most important students can attend.
