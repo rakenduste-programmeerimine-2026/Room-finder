@@ -1,5 +1,4 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { toast } from "react-toastify";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,7 +12,7 @@ vi.mock("react-toastify", () => ({ toast: { error: vi.fn() } }));
 
 let backend: Backend;
 beforeEach(() => {
-  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   vi.mocked(toast.error).mockClear();
   backend = createStubBackend();
 });
@@ -37,7 +36,6 @@ function renderSearch(initial: Course[] = []) {
       <Harness initial={initial} />
     </BackendContext>,
   );
-  return userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 }
 
 const box = () => screen.getByRole("searchbox", { name: "Demo informaatika: otsi ainet koodi või nime järgi" });
@@ -96,11 +94,12 @@ describe("CourseSearch", () => {
   });
 
   it("adds a found course once, and says when nothing is found", async () => {
-    const user = renderSearch();
+    renderSearch();
     type("statistika");
     await later(COURSE_SEARCH_DELAY_MS);
-    expect(screen.getByText("Leitud 1 ainet")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Lisa DEMOINF.203" }));
+    expect(screen.getByText("Leitud 1 aine")).toBeInTheDocument();
+    expect(box()).toHaveAccessibleDescription("Otsing on kogu ASIOst, vali ained, mida see rühm õpib.");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Lisa DEMOINF.203" })));
 
     expect(screen.getByTestId("chosen")).toHaveTextContent("DEMOINF.203");
     expect(screen.getByRole("button", { name: "DEMOINF.203 on lisatud" })).toBeDisabled();
@@ -108,6 +107,22 @@ describe("CourseSearch", () => {
     type("zzzz");
     await later(COURSE_SEARCH_DELAY_MS);
     expect(screen.getByText("Ühtegi ainet ei leitud.")).toBeInTheDocument();
+  });
+
+  it("ignores an answer that comes after the search was closed", async () => {
+    let answer: (courses: Course[]) => void = () => {};
+    backend.curricula.searchCourses = () => new Promise<Course[]>((resolve) => (answer = resolve));
+    const { unmount } = render(
+      <BackendContext value={backend}>
+        <CourseSearch curriculum="Demo informaatika" chosen={[]} onAdd={() => {}} />
+      </BackendContext>,
+    );
+    type("statistika");
+    await later(COURSE_SEARCH_DELAY_MS);
+    unmount();
+    await act(async () => answer([]));
+    backend.curricula.searchCourses = () => Promise.reject(new Error("hiline viga"));
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("shows the backend's message in an error toast", async () => {

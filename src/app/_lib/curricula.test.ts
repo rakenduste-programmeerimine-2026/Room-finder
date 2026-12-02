@@ -121,10 +121,10 @@ describe("courseQuery", () => {
     ["  ab  ", { ok: false, reason: "too_short" }],
     ["  a   b  ", { ok: true, text: "a b" }],
     ["abc", { ok: true, text: "abc" }],
-    ["  Demo 	  sta ", { ok: true, text: "Demo sta" }],
+    ["  Demo \t  sta ", { ok: true, text: "Demo sta" }],
     ["õ".repeat(64), { ok: true, text: "õ".repeat(64) }],
     ["õ".repeat(65), { ok: false, reason: "too_long" }],
-    ["õ".repeat(64), { ok: true, text: "õ".repeat(64) }], // composed, then counted
+    ["o\u0303".repeat(64), { ok: true, text: "\u00f5".repeat(64) }], // "o" + combining tilde: composed, then counted
   ])("%j: %j", (raw, expected) => {
     expect(courseQuery(raw)).toEqual(expected);
   });

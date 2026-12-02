@@ -111,8 +111,9 @@ export interface Curricula {
   /**
    * ASIO's course search by code or name (#48 Decisions: "Typed course search"): at most 50
    * courses, each once, in ASIO's order; case does not matter. Fewer than 3 characters: none.
-   * Codes are in ASIO's form (e.g. "IFI6227.DT"), as the search matches them (#23). The UI should
-   * wait about 400 ms after typing and cancel the previous call (#48 Unconfirmed decisions).
+   * Codes are in ASIO's form (e.g. "IFI6227.DT"), as the search matches them (#23). At most 64
+   * characters after spaces are collapsed; the real adapter rejects more. The UI asks about 400 ms
+   * after typing stops and ignores answers to older texts (#79 Unconfirmed decisions).
    */
   searchCourses(query: string): Promise<Course[]>;
 }

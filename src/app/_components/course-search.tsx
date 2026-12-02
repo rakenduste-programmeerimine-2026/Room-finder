@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { toast } from "react-toastify";
 import { courseQuery, MAX_COURSES } from "@/app/_lib/curricula";
+import { count } from "@/app/_lib/format";
 import { useBackend } from "@/app/_ports/backend";
 import type { Course } from "@/app/_ports/ports";
 import { error, field, ghostButton, helper, label } from "./styles";
@@ -28,25 +29,27 @@ export function CourseSearch({ curriculum, chosen, onAdd }: CourseSearchProps) {
   const id = useId();
   const [text, setText] = useState("");
   const [found, setFound] = useState<Found>({ state: "idle" });
-  const latest = useRef(0);
   const query = courseQuery(text);
   const ask = query.ok ? query.text : null;
 
   useEffect(() => {
-    const asked = ++latest.current;
     if (ask === null) return;
+    let live = true; // false once the text changes or the search closes: a later answer is ignored
     const timer = setTimeout(() => {
       setFound({ state: "searching" });
       backend.curricula.searchCourses(ask).then(
-        (courses) => asked === latest.current && setFound({ state: "found", courses }),
+        (courses) => live && setFound({ state: "found", courses }),
         (e: unknown) => {
-          if (asked !== latest.current) return;
+          if (!live) return;
           setFound({ state: "failed" });
           toast.error(e instanceof Error ? e.message : "Ainete otsing ebaõnnestus.", { toastId: "course-search" });
         },
       );
     }, COURSE_SEARCH_DELAY_MS);
-    return () => clearTimeout(timer);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
   }, [backend, ask]);
 
   const shown = query.ok ? found : { state: "idle" as const };
@@ -55,7 +58,7 @@ export function CourseSearch({ curriculum, chosen, onAdd }: CourseSearchProps) {
     ? "Otsing on liiga pikk (kuni 64 märki)."
     : full
       ? `Õppekavale saab valida kuni ${MAX_COURSES} ainet.`
-      : "Sisesta vähemalt 3 märki. Otsing on kogu ASIOst, vali ained, mida see rühm õpib.";
+      : `${query.ok ? "" : "Sisesta vähemalt 3 märki. "}Otsing on kogu ASIOst, vali ained, mida see rühm õpib.`;
 
   return (
     <div className="flex flex-col gap-2">
@@ -65,7 +68,7 @@ export function CourseSearch({ curriculum, chosen, onAdd }: CourseSearchProps) {
         aria-invalid={!query.ok && query.reason === "too_long"} onChange={(e) => setText(e.target.value)} />
       <p id={`${id}-message`} className={!query.ok && query.reason === "too_long" ? error : helper}>{message}</p>
       <p role="status" className="sr-only">
-        {shown.state === "searching" ? "Otsin aineid" : shown.state === "found" ? `Leitud ${shown.courses.length} ainet` : ""}
+        {shown.state === "searching" ? "Otsin aineid" : shown.state === "found" ? `Leitud ${count(shown.courses.length, "aine", "ainet")}` : ""}
       </p>
       {shown.state === "searching" && <p className={helper}>Otsin…</p>}
       {shown.state === "found" && shown.courses.length === 0 && <p className={helper}>Ühtegi ainet ei leitud.</p>}

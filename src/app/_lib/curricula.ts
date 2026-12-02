@@ -61,7 +61,6 @@ export function shortName(group: AsioGroup, title: string): string {
   return rest || group.name;
 }
 
-/** A chosen curriculum with these courses; none means the whole curriculum, so `courses` is left out. */
 /** A curriculum item may list up to 200 courses (`is_valid_group_items`, data model 5.2). */
 export const MAX_COURSES = 200;
 
@@ -79,6 +78,7 @@ export function courseQuery(raw: string): CourseQuery {
   return { ok: true, text };
 }
 
+/** A chosen curriculum with these courses; none means the whole curriculum, so `courses` is left out. */
 export function withCourses(curriculum: Curriculum, courses: readonly Course[]): Curriculum {
   const next: Curriculum = { ...curriculum };
   delete next.courses;
