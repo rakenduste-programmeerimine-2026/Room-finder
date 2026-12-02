@@ -52,6 +52,24 @@ describe("RoomSyncPanel", () => {
     expect(button()).toBeEnabled();
   });
 
+  it("shows a summer time sync after Tallinn midnight on the next date", async () => {
+    renderPanel({ lastSyncedAt: "2026-07-01T21:30:00Z", nextRefreshAt: null });
+    await settle();
+    expect(status()).toHaveTextContent("Viimati uuendatud 2. juuli 2026 00:30.");
+  });
+
+  it("shows an error toast when the state cannot be read, and keeps the button on", async () => {
+    backend.roomSync.state = () => Promise.reject(new Error("võrk"));
+    render(
+      <BackendContext value={backend}>
+        <RoomSyncPanel onRefreshed={() => {}} />
+      </BackendContext>,
+    );
+    await settle();
+    expect(toast.error).toHaveBeenCalledWith("Ruumide nimekirja uuendamise aega ei õnnestunud laadida.", { toastId: "room-sync" });
+    expect(button()).toBeEnabled();
+  });
+
   it("says when the list was never read", async () => {
     renderPanel({ lastSyncedAt: null, nextRefreshAt: null });
     await settle();

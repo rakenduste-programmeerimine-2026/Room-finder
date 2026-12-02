@@ -28,6 +28,18 @@ const searchRooms = () =>
   within(screen.getByRole("list", { name: "Otsingu ruumid" })).getAllByRole("listitem").map((li) => li.textContent?.slice(2, 10));
 
 describe("SearchForm", () => {
+  it("reads the rooms again after the room list was refreshed from the room group editor (#55)", async () => {
+    const backend = createStubBackend();
+    const list = vi.spyOn(backend.rooms, "list");
+    const { user } = await renderForm(backend);
+    expect(list).toHaveBeenCalledTimes(1);
+
+    await user.click(roomsCard().getByRole("button", { name: "+ Uus grupp" }));
+    await user.click(screen.getByRole("button", { name: "Uuenda ruumide nimekirja" }));
+
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
   it("shows the event, the rooms and the candidate times, in the order of the mockup", async () => {
     await renderForm();
 

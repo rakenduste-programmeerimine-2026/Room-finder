@@ -1,7 +1,7 @@
 /**
  * The real `RoomSync` adapter (#55): the backend's Server Action `refreshRoomList()` (#54). It is
- * imported only when a refresh is asked for, so the browser bundle and the tests never load the
- * server modules behind it until then.
+ * imported only when a refresh is asked for, so the component tests, which load this file through
+ * `backend.tsx`, never load the server modules behind it ("server-only" throws there).
  */
 import type { RefreshResult } from "@/lib/rooms/server";
 import type { RoomSync } from "./ports";

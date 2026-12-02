@@ -18,6 +18,9 @@ stateDiagram-v2
     Pending --> Refreshed: the list was read (rooms read again, success toast)
     Pending --> Waiting: refused, next refresh in the future
     Pending --> Allowed: refused with no next time, or an error (error toast)
+    Unknown --> Unknown: state read fails (error toast)
+    Refreshed --> Unknown: the room group editor is closed and opened again
+    Waiting --> Unknown: the room group editor is closed and opened again
 ```
 
 ## States
@@ -28,8 +31,8 @@ stateDiagram-v2
 | Allowed | "Viimati uuendatud …" is shown; the button is on | [REQUIREMENT #55] "shows when the list was last synced" |
 | Waiting | the button is off, with "Uuesti saab uuendada alates …" in Tallinn time | [REQUIREMENT #55] "disabled for the rest of the day after a refresh"; [REQUIREMENT #54] "24 h since last sync" |
 | Pending | "Uuendan…", the button is off and busy; reading ASIO takes 25–40 s | [UNDERSTANDING] #54 |
-| Refreshed | the button stays off until the page is loaded again, because the backend answers no next time after a refresh that ran | [UNDERSTANDING] #55 Unconfirmed decisions; #94 |
+| Refreshed | the button stays off while the room group editor is open, because the backend answers no next time after a refresh that ran; the panel's state lives in the editor, so opening it again starts at Unknown | [UNDERSTANDING] #55 Unconfirmed decisions; #94 |
 
 ## Unknowns
 
-- The button cannot know that someone else refreshed the list meanwhile; the backend then refuses, and the panel moves to Waiting.
+- The button cannot know that someone else refreshed the list meanwhile, or, until #94, that this user did before opening the editor again. The backend then refuses, and the panel moves to Waiting.

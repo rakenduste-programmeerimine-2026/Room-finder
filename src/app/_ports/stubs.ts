@@ -160,8 +160,9 @@ function savedGroups<T, G extends { id: string; name: string }>(make: (id: strin
   };
 }
 
-/** Stand-ins for the backend until its adapters exist. Each call starts with an empty store. */
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Stand-ins for the backend until its adapters exist. Each call starts with an empty store. */
 
 export function createStubBackend(): Backend {
   // PLACEHOLDER(#23): searches live in memory; the first status check says "running", the next one "done".
@@ -175,9 +176,10 @@ export function createStubBackend(): Backend {
     roomSync: {
       state: async () => ({ ...syncState }),
       async refresh() {
-        const at = toUtcInstant(Date.now());
+        const now = Date.now();
+        const at = toUtcInstant(now);
         if (syncState.nextRefreshAt !== null && syncState.nextRefreshAt > at) return { refreshed: false, ...syncState };
-        syncState = { lastSyncedAt: at, nextRefreshAt: toUtcInstant(Date.now() + DAY_MS) };
+        syncState = { lastSyncedAt: at, nextRefreshAt: toUtcInstant(now + DAY_MS) };
         return { refreshed: true, ...syncState };
       },
     },
