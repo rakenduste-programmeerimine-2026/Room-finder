@@ -156,6 +156,38 @@ eraldi HTTP-serverina (`SOLVER_URL=http://127.0.0.1:8765`):
 SOLVER_SECRET=local-only .venv/Scripts/python -c "import sys; sys.path.insert(0, 'api'); from http.server import HTTPServer; import solve; HTTPServer(('127.0.0.1', 8765), solve.handler).serve_forever()"
 ```
 
+## Deploy
+
+Vercel'i deploy'd teeb GitHub Actions Vercel CLI-ga
+([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)). Vercel'i
+projektil Git-ühendust pole (`vercel.json`: `git.deploymentEnabled: false`).
+Mõlemad keskkonnad kasutavad hostitud Supabase'i projekti.
+
+- **Preview:** iga PR `main`-i (sellest repost, mitte fork'ist) ehitatakse ja
+  deploy'takse. URL on PR-is "Deployments" all (keskkond *Preview*). Preview'd
+  on Vercel'i Deployment Protectioni taga.
+- **Production:** iga push `main`-i deploy'takse pärast seda, kui CI on sama
+  commit'i peal läbinud, aadressile https://room-finder-orpin.vercel.app.
+  Merge `main`-i on seega deploy.
+
+Build ehitab ka Pythoni lahendaja (`api/solve.py`) Vercel'i funktsiooniks
+`.python-version`-i ja `requirements.txt`-i järgi.
+
+**GitHubi secret'id** (Settings → Secrets and variables → Actions):
+`VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`.
+
+**Vercel'i env-muutujad** (Production ja Preview):
+
+| Muutuja | Tüüp |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Config |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Config |
+| `SUPABASE_SECRET_KEY` | Secret |
+| `SOLVER_URL`, `SOLVER_SECRET` | Secret, lisanduvad #45-ga |
+
+`NEXT_PUBLIC_`-muutujad pannakse build'i sisse, seega nende muutmine vajab uut
+deploy'd. Serveri saladuste kohta vt [Serveri saladused](#serveri-saladused-57).
+
 ## Skriptid
 
 | Käsk                    | Mida teeb                         |
