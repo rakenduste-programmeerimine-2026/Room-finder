@@ -21,6 +21,12 @@ curriculumGroupsContract(() => createStubBackend().curriculumGroups);
 csvFilesContract(() => createStubBackend().csvFiles);
 
 describe("stub backend", () => {
+  it("searches the made-up courses across spaces and letters such as 's' (PLACEHOLDER #48)", async () => {
+    const { curricula } = createStubBackend();
+    expect((await curricula.searchCourses("  Demo   STATISTIKA ")).map((c) => c.name)).toEqual(["Demo statistika"]);
+    expect(await curricula.searchCourses("zz")).toEqual([]);
+  });
+
   it("hands out copies, so the caller cannot change the store", async () => {
     const { rooms, roomGroups } = createStubBackend();
     (await rooms.list())[0].aliases.push("muudetud");
