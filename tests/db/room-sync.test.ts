@@ -15,7 +15,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await actAsAdmin(db);
-  await db.exec("update public.room_sync_state set last_synced_at = null, last_attempt_at = null");
+  await db.exec("update public.room_sync_state set last_synced_at = null, last_attempt_at = null, semester_safe_until = null");
   await db.exec("delete from public.rooms");
   await actAsService(db);
 });

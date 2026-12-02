@@ -9,7 +9,7 @@ The database stores four things:
 | Table | What it holds | Who writes |
 |---|---|---|
 | `rooms` | The room catalogue: code, capacity (null when unknown), teaching flag, name aliases, acquisition complexity class, suitable event types, and from ASIO the room id, the usage restriction and whether ASIO still lists it. | Seed data; ASIO's room list through `apply_room_sync()` (#53; the backend's sync #54, not merged yet). Clients only read. |
-| `room_sync_state` | One row: when the room list was last synced and last attempted (#53). | Server code only, through `claim_room_sync_attempt()` and `apply_room_sync()`. Clients have no access. |
+| `room_sync_state` | One row: when the room list was last synced and last attempted (#53), and the admin-set start of the next-semester warning (#82). | Server code only, through `claim_room_sync_attempt()` and `apply_room_sync()`; the warning date by the service role (admins after #72). Clients have no table access; anyone may read the warning date through `get_semester_safe_until()`. |
 | `saved_groups` | A user's saved, named and ranked groups: room groups (1.1) and curriculum and course groups (1.3). | The owner (`auth.uid()`). |
 | `searches` | One search: a snapshot of every input (rooms, complexity weights, event type, nested time windows, curricula, CSV file name) and its status and result. | The owner creates it; the server code writes the status and the result. |
 
@@ -35,7 +35,7 @@ Source: the team task description (backend role), quoted in issue #6 and in the 
 | 1.1 | Link to an existing event type (e.g. meeting) or add a new type for next time | `searches.event_type` (free text, trimmed); a new type exists once a search uses it. `rooms.event_types` links rooms to types (**Unconfirmed**). |
 | 1.1 | Event types ordered by popularity in the UI | Function `event_type_popularity()` returns only `(event_type, use_count)`: the types in `rooms.event_types`, types used by at least 2 different users, and the caller's own types; `use_count` counts all users' searches (section 4.4). |
 | 1.2 | Time tool: several days, several ranges per day | `searches.time_windows`: period → day → range → slot (section 5.4). |
-| 1.2 | Warning when the request concerns next semester's classes | The warning applies from an admin-set date, stored by #82 (`PLACEHOLDER(#82)`), or else from the start of the first semester (1 Feb or 1 Sep, Tallinn midnight) that is not yet safe; a semester is safe from 2 months before it starts (#20). The rule is in `src/lib/semester/`, read by the UI through GET /api/semester. The search's warning in `searches.result.warnings` (#23) and the room sync (#54) still use their own copies, `PLACEHOLDER(#20)`, until they switch to it after #20 is merged. |
+| 1.2 | Warning when the request concerns next semester's classes | The warning applies from an admin-set date, `room_sync_state.semester_safe_until` read through `get_semester_safe_until()` (#82; `src/lib/semester/` still uses its stub, `PLACEHOLDER(#82)`, until the backend switches to it), or else from the start of the first semester (1 Feb or 1 Sep, Tallinn midnight) that is not yet safe; a semester is safe from 2 months before it starts (#20). The rule is in `src/lib/semester/`, read by the UI through GET /api/semester. The search's warning in `searches.result.warnings` (#23) and the room sync (#54) still use their own copies, `PLACEHOLDER(#20)`, until they switch to it after #20 is merged. |
 | 1.3 | Optionally choose curricula and courses (structure as in ASIO) | `searches.curricula` (snapshot of the choice, ranked). The catalogue itself is read live from ASIO (#48): every group of the degree-level tabs ("Everything ASIO lists"); courses through ASIO's typed course search ("Typed course search"). |
 | 1.3 | Choose an earlier group, change it, save under a new name | `saved_groups` with `kind = 'curriculum'`; "save under a new name" inserts a new row. Unique name per owner and kind. |
 | 1.3 | Rank curricula | Array order in `saved_groups.items` and `searches.curricula`. |
@@ -80,6 +80,7 @@ erDiagram
         boolean id PK "always true: one row"
         timestamptz last_synced_at
         timestamptz last_attempt_at
+        timestamptz semester_safe_until "nullable, #82"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -213,11 +214,13 @@ The fourth table (#53). The room list is refreshed lazily, at most once a day fo
 | `id` | `boolean` | PK | `true` | `check (id)`: only one row can exist. The migration inserts it, so a claim is always one `update`. |
 | `last_synced_at` | `timestamptz` | null | – | Set by `apply_room_sync()`. Null = never synced. |
 | `last_attempt_at` | `timestamptz` | null | – | Set by `claim_room_sync_attempt()`. |
+| `semester_safe_until` | `timestamptz` | null | – | The admin-set start of the next-semester warning (#82, #20 Decisions: "Admin sets a date"): the UTC instant of Tallinn midnight on the first day that gets the warning. Null = not set, the fallback rule in `src/lib/semester/` applies. Not checked to be a Tallinn midnight; the backend rounds a time of day down (#20, **Unconfirmed**). Written by the service role for now (SQL Editor); by admins once #72 adds `is_admin()` and #73 the panel. Kept in this one-row table instead of a new one (**Unconfirmed**). |
 
-Row level security is on with no policies, and `anon` and `authenticated` have no privileges. The functions below are `security definer`, `set search_path = ''`, and only `service_role` may execute them (`revoke … from public, anon, authenticated`).
+Row level security is on with no policies, and `anon` and `authenticated` have no privileges. The functions below are `security definer`, `set search_path = ''`, and only `service_role` may execute them (`revoke … from public, anon, authenticated`), except `get_semester_safe_until()`.
 
 - `claim_room_sync_attempt(p_now timestamptz, p_min_gap_ms bigint) returns boolean`: one `update … set last_attempt_at = p_now where last_attempt_at is null or last_attempt_at <= p_now - gap`. Postgres re-checks the condition under the row lock, so of two simultaneous claims one wins. The caller gives the time, as the backend's contract does (`claimAttempt(now, minGapMs)`, #54), and the gap's end is included (**Unconfirmed**). The PGlite tests run on one connection, so they cannot prove real concurrency; the backend's integration test against local Supabase does (#53).
 - `get_room_sync_state(out last_synced_at, out last_attempt_at)`: the row, returned by PostgREST as one object. PostgREST writes times as `…+00:00`; the backend's adapter converts them to its `…Z` form.
+- `get_semester_safe_until() returns timestamptz` (#82): `semester_safe_until` only, or null. Unlike the others, `anon`, `authenticated` and `service_role` may execute it: the date is not personal data, and GET /api/semester answers without a session (#20). `stable`, `security definer`, `set search_path = ''`.
 
 ### 4.7 Function `apply_room_sync(p_plan jsonb, p_synced_at timestamptz)`
 
@@ -380,11 +383,11 @@ The database only checks that `result` is a JSON object; its content belongs to 
 | Table | `authenticated` privileges | Policies |
 |---|---|---|
 | `rooms` | `select` | Everyone signed in can read, inactive rooms too. No insert, update or delete from clients. |
-| `room_sync_state` | none | RLS on, no policies. Only the service role, through the functions in 4.6 and 4.7. |
+| `room_sync_state` | none | RLS on, no policies. Only the service role, through the functions in 4.6 and 4.7; everyone reads `semester_safe_until` through `get_semester_safe_until()`. |
 | `saved_groups` | `select`, `insert`, `update (name, items)`, `delete` | All four: `owner_id = (select auth.uid())`. Another user's rows are invisible and unchangeable. |
 | `searches` | `select`, `insert`, `update (name)`, `delete` | All four: owner only. The insert check also requires `status = 'pending'`, `result is null`, `error is null`, so a client cannot fake a result. `status`, `result`, `error` are changed by the server code with the service role; `started_at` only by its trigger (4.3). |
 
-`event_type_popularity()` is `security definer` so it can count across all users, and it returns only aggregates (section 4.4). It is the only way to see anything derived from other users' searches. `claim_room_sync_attempt()`, `get_room_sync_state()` and `apply_room_sync()` are `security definer` too, but only the service role may execute them (4.6, 4.7).
+`event_type_popularity()` is `security definer` so it can count across all users, and it returns only aggregates (section 4.4). It is the only way to see anything derived from other users' searches. `claim_room_sync_attempt()`, `get_room_sync_state()` and `apply_room_sync()` are `security definer` too, but only the service role may execute them (4.6, 4.7). `get_semester_safe_until()` is `security definer` and open to `anon` and `authenticated`, and returns only the admin's warning date (4.6).
 
 **Rule: every `UPDATE` and `DELETE` in a function has a `WHERE` (#67).** Supabase loads the `safeupdate` extension for API (PostgREST) requests. It refuses an `UPDATE` or `DELETE` without a `WHERE` of its own, also inside a function called through `rpc`. A `WHERE` only in a subquery does not count. For a one-row table, write `where id`. PGlite cannot load `safeupdate`, so `tests/db/safeupdate.test.ts` scans the source of every `public` function after all migrations and fails on such a statement. Plain statements in migrations are not affected, because `db push` does not go through the API.
 
@@ -415,7 +418,7 @@ The database only checks that `result` is a JSON object; its content belongs to 
 | Q2 | CSV columns | **Answered (#31):** "UTC only", "Excel-friendly (Recommended)", "accept both and make it possible to add more later if needed". Two formats, chosen by the header (`src/lib/csv/formats.ts`): `date,start,end` (or `kuupäev,algus,lõpp`), one range per row with a UTC date and times such as `08:00:00Z`, all rows one `csv` period of Tallinn days; and `period_start,period_end,day_start,day_end,range_start,range_end` ("Parents repeated per row (Recommended)"), full UTC instants, each level inside the one above. `,` or `;`; UTF-8 or Windows-1257. **Unconfirmed (#31):** no slot columns yet. | Backend |
 | Q3 | Default complexity weights and meaning | 1 = no penalty, 0 = excluded (#22); values in 5.3; one weight per class per search, no per-room override. | Backend |
 | Q4 | Are `rooms.event_types` needed? | Yes, to link a room to suitable event types and to seed the popularity list; can be dropped if unused. | Backend |
-| Q5 | Source of semester dates for the next-semester warning | **Answered (#20):** "Admin sets a date", with a fallback ("no warn untill 2 months before"). ~~Code constant or environment variable, or read from ASIO. Not a table.~~ The admin's date needs one stored setting (#82); the rule is in `src/lib/semester/`. The copies in #23 and #54 switch to it after #20 is merged. | Backend |
+| Q5 | Source of semester dates for the next-semester warning | **Answered (#20):** "Admin sets a date", with a fallback ("no warn untill 2 months before"). ~~Code constant or environment variable, or read from ASIO. Not a table.~~ The admin's date is `room_sync_state.semester_safe_until` (#82, 4.6); the rule is in `src/lib/semester/`. The copies in #23 and #54 switch to it after #20 is merged. | Backend |
 | Q6 | Source of the curriculum and course list | **Answered (#48):** read live from ASIO; the database stores only the user's choices. A curriculum item is one ASIO group (#32); the picker lists every group of the degree-level tabs. ASIO has no course list per group, so courses come from ASIO's course search by code or name ("Typed course search"). ASIO gives no institute or building: they are "teadmata" and the university "TLÜ" until admins fill them ("\"teadmata\" now, admins fill later (Recommended)", #73). | Backend |
 | Q7 | History of results | Searches stay until the owner deletes them; no automatic clean-up. | Team |
 | Q8 | Event length and attendee count | New columns `duration_minutes` (required) and `attendees` (optional); not in the task text but needed by the solver and the capacity data. | Backend |
