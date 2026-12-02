@@ -2,10 +2,12 @@
  * The admin actions' logic (#74), apart from Next.js: who may act, what is valid, and the
  * user's message in Estonian (details only in the log). `actions.ts` wires it to Next.js.
  */
-import type { AdminStore, EventTypeDecision, QueuedEventType } from "./store";
+import { COMPLEXITIES, type Complexity } from "@/lib/matching/types";
+import type { ClassRule } from "@/lib/rooms/classes";
+import type { AdminRoom, AdminStore, EventTypeDecision, QueuedEventType, RoomOverrides } from "./store";
 
 /** The limits the database checks (rooms: code 1–32 characters; searches: event type 1–60). */
-export const ADMIN_LIMITS = { maxCodeLength: 32, minCapacity: 1, maxCapacity: 10_000, maxEventTypeLength: 60 };
+export const ADMIN_LIMITS = { maxCodeLength: 32, minCapacity: 1, maxCapacity: 10_000, maxEventTypeLength: 60, maxClassLength: 32 };
 
 export class NotConfiguredError extends Error {}
 
@@ -27,7 +29,15 @@ const MESSAGES = {
   badType: `Ürituse tüüp peab olema 1–${ADMIN_LIMITS.maxEventTypeLength} märki.`,
   badDecision: "Otsus peab olema kinnitamine või tagasilükkamine.",
   notQueued: "Seda tüüpi ei ole kinnitamist ootavate seas. Värskenda nimekirja.",
+  noClass: "Sellist ruumiklassi ASIO ei loetle.",
+  badRule: "Reeglis peab olema keerukusklass või tühi, piiratud jah/ei ja sünkroonitav jah/ei.",
+  badOverrides: "Erisustes peab olema keerukusklass või tühi ning piiratud jah, ei või tühi.",
 };
+
+const isComplexityOrNull = (value: unknown): value is Complexity | null =>
+  value === null || (typeof value === "string" && (COMPLEXITIES as readonly string[]).includes(value));
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+const roomCode = (code: unknown) => (typeof code === "string" ? code.trim() : "");
 
 /** Runs `act` for a signed-in admin only; every failure becomes an Estonian message. */
 async function asAdmin<T>(deps: AdminDeps, label: string, act: (store: AdminStore) => Promise<AdminResult<T>>): Promise<AdminResult<T>> {
@@ -53,7 +63,7 @@ async function asAdmin<T>(deps: AdminDeps, label: string, act: (store: AdminStor
 /** Sets a room's capacity, or clears it with null (#49 Decisions: "Admin only (Recommended)"). */
 export function handleSetRoomCapacity(deps: AdminDeps, code: unknown, capacity: unknown): Promise<AdminResult> {
   return asAdmin(deps, "setRoomCapacity", async (store) => {
-    const room = typeof code === "string" ? code.trim() : "";
+    const room = roomCode(code);
     if (room.length < 1 || room.length > ADMIN_LIMITS.maxCodeLength) return { ok: false, error: MESSAGES.noRoom };
     if (
       capacity !== null &&
@@ -78,6 +88,50 @@ export function handleDecideEventType(deps: AdminDeps, eventType: unknown, decis
     if (type.length < 1 || type.length > ADMIN_LIMITS.maxEventTypeLength) return { ok: false, error: MESSAGES.badType };
     if (decision !== "approved" && decision !== "rejected") return { ok: false, error: MESSAGES.badDecision };
     if (!(await store.decideEventType(type, decision as EventTypeDecision))) return { ok: false, error: MESSAGES.notQueued };
+    return { ok: true };
+  });
+}
+
+/** Every room with its effective values and overrides, for the admin panel (#73). */
+export function handleListRooms(deps: AdminDeps): Promise<AdminResult<{ rooms: AdminRoom[] }>> {
+  return asAdmin(deps, "listRooms", async (store) => ({ ok: true, rooms: await store.rooms() }));
+}
+
+/** One rule per class ASIO lists (#74 Decisions: "Any class ASIO lists (Recommended)"). */
+export function handleClassRules(deps: AdminDeps): Promise<AdminResult<{ rules: Record<string, ClassRule> }>> {
+  return asAdmin(deps, "classRules", async (store) => ({ ok: true, rules: await store.classRules() }));
+}
+
+/**
+ * Saves a class's rule; its rooms follow at once (#74 Decisions: "Immediately"). Syncing can be
+ * turned on or off for any class, VÄLIS included ("Editable for all").
+ */
+export function handleSaveClassRule(deps: AdminDeps, asioClass: unknown, rule: unknown): Promise<AdminResult> {
+  return asAdmin(deps, "saveClassRule", async (store) => {
+    const name = typeof asioClass === "string" ? asioClass.trim() : "";
+    if (name.length < 1 || name.length > ADMIN_LIMITS.maxClassLength) return { ok: false, error: MESSAGES.noClass };
+    if (!isRecord(rule) || !isComplexityOrNull(rule.complexity) || typeof rule.restricted !== "boolean" || typeof rule.synced !== "boolean") {
+      return { ok: false, error: MESSAGES.badRule };
+    }
+    const clean: ClassRule = { complexity: rule.complexity, restricted: rule.restricted, synced: rule.synced };
+    if (!(await store.saveClassRule(name, clean))) return { ok: false, error: MESSAGES.noClass };
+    return { ok: true };
+  });
+}
+
+/**
+ * Sets or clears a room's overrides (null clears one). They beat the class rule, but never lift
+ * ASIO's own "*" (#74 Decisions: "Override, but ASIO's * stays").
+ */
+export function handleSetRoomOverrides(deps: AdminDeps, code: unknown, overrides: unknown): Promise<AdminResult> {
+  return asAdmin(deps, "setRoomOverrides", async (store) => {
+    const room = roomCode(code);
+    if (room.length < 1 || room.length > ADMIN_LIMITS.maxCodeLength) return { ok: false, error: MESSAGES.noRoom };
+    if (!isRecord(overrides) || !isComplexityOrNull(overrides.complexity) || !(overrides.restricted === null || typeof overrides.restricted === "boolean")) {
+      return { ok: false, error: MESSAGES.badOverrides };
+    }
+    const clean: RoomOverrides = { complexity: overrides.complexity, restricted: overrides.restricted as boolean | null };
+    if (!(await store.setRoomOverrides(room, clean))) return { ok: false, error: MESSAGES.noRoom };
     return { ok: true };
   });
 }

@@ -4,8 +4,19 @@
  * the store writes with the admin's own session under row level security, never the secret key.
  */
 import { createClient } from "@/lib/supabase/server";
-import { handleDecideEventType, handleEventTypeQueue, handleSetRoomCapacity, NotConfiguredError, type AdminDeps } from "./server";
-import type { AdminStore } from "./store";
+import type { ClassRule } from "@/lib/rooms/classes";
+import {
+  handleClassRules,
+  handleDecideEventType,
+  handleEventTypeQueue,
+  handleListRooms,
+  handleSaveClassRule,
+  handleSetRoomCapacity,
+  handleSetRoomOverrides,
+  NotConfiguredError,
+  type AdminDeps,
+} from "./server";
+import type { AdminStore, RoomOverrides } from "./store";
 
 async function deps(): Promise<AdminDeps> {
   const client = await createClient();
@@ -29,4 +40,20 @@ export async function listEventTypeQueue() {
 
 export async function decideEventType(eventType: string, decision: "approved" | "rejected") {
   return handleDecideEventType(await deps(), eventType, decision);
+}
+
+export async function listRooms() {
+  return handleListRooms(await deps());
+}
+
+export async function getRoomClassRules() {
+  return handleClassRules(await deps());
+}
+
+export async function saveRoomClassRule(asioClass: string, rule: ClassRule) {
+  return handleSaveClassRule(await deps(), asioClass, rule);
+}
+
+export async function setRoomOverrides(code: string, overrides: RoomOverrides) {
+  return handleSetRoomOverrides(await deps(), code, overrides);
 }
