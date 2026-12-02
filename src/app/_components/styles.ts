@@ -1,6 +1,9 @@
-/** A Carbon-style input or select: bottom border, blue focus outline, red outline when invalid. */
+/**
+ * A Carbon-style input or select: bottom border, blue focus outline, red outline when invalid. The placeholder
+ * is the helper grey, which keeps 4.5:1 on white, and the caret is the text colour (#86).
+ */
 export const field =
-  "h-10 border-0 border-b border-strong bg-layer px-3 text-sm text-ink focus:outline-2 focus:-outline-offset-2 focus:outline-interactive aria-[invalid=true]:outline-2 aria-[invalid=true]:-outline-offset-2 aria-[invalid=true]:outline-error";
+  "h-10 border-0 border-b border-strong bg-layer px-3 text-sm text-ink caret-ink placeholder:text-helper focus:outline-2 focus:-outline-offset-2 focus:outline-interactive aria-[invalid=true]:outline-2 aria-[invalid=true]:-outline-offset-2 aria-[invalid=true]:outline-error";
 
 /** A square icon-only button, such as the ranking arrows. */
 export const iconButton =
