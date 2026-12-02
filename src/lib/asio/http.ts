@@ -36,6 +36,10 @@ export function weekUrl(resource: AsioResource, monday: LocalDate): string {
 export const roomListUrl = () =>
   `${ASIO_BASE}?kt=tila&laji=%25%7C%7C%25&guest=intranet%2Ftu&lang=est`;
 
+/** The rooms of one room class (#68); `param` is the class's `laji` value as the page links it. */
+export const roomClassUrl = (param: string) =>
+  `${ASIO_BASE}?kt=tila&laji=${param}%7C%7C%25&guest=intranet%2Ftu&lang=est`;
+
 /** Milliseconds to wait from a Retry-After header (seconds or an HTTP date), or null. */
 export function retryAfterMs(header: string | null, now: number): number | null {
   if (header === null || header.trim() === "") return null;
