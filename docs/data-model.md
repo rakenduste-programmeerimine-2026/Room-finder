@@ -325,7 +325,7 @@ type TimeWindows = Period[];
 ]
 ```
 
-A "day" is the user's local (Europe/Tallinn) day expressed in UTC, so 1 December in winter is `2026-11-30T22:00:00Z` to `2026-12-01T22:00:00Z`; the frontend converts at the display boundary. Without slots the backend generates candidates of `duration_minutes` inside each range.
+A "day" may be any interval inside its period (#31 Decisions: "Any interval"). The manual tool and the `date,start,end` CSV write the user's local (Europe/Tallinn) day expressed in UTC, so 1 December in winter is `2026-11-30T22:00:00Z` to `2026-12-01T22:00:00Z`; the frontend converts at the display boundary. The matching does not use days as a unit: its free time is the union of all ranges, so overlapping or touching ranges of different days join (#31 Decisions: "do not use days internally use intervals", "Join overlapping days"). The order of periods, days and ranges is the preference (#26), and the CSV check keeps the file order (#31). Without slots the backend generates candidates of `duration_minutes` inside each range.
 
 Rules and who checks them:
 
@@ -408,7 +408,7 @@ The database only checks that `result` is a JSON object; its content belongs to 
 | # | Question | Working assumption (**Unconfirmed**) | Who answers |
 |---|---|---|---|
 | Q1 | What are the four nested interval levels? | period → day → range → slot (each a real interval). Issue #6 proposed search → day → range → candidate slot; the search row has no interval of its own, so a period level replaces it. | Backend |
-| Q2 | CSV columns | One row = one range: `date,start,end` in UTC ISO 8601 (issue #6); optional fourth/fifth columns `slot_start,slot_end`. The backend groups rows into periods and days. | Backend |
+| Q2 | CSV columns | **Answered (#31):** "UTC only", "Excel-friendly (Recommended)", "accept both and make it possible to add more later if needed". Two formats, chosen by the header (`src/lib/csv/formats.ts`): `date,start,end` (or `kuupäev,algus,lõpp`), one range per row with a UTC date and times such as `08:00:00Z`, all rows one `csv` period of Tallinn days; and `period_start,period_end,day_start,day_end,range_start,range_end` ("Parents repeated per row (Recommended)"), full UTC instants, each level inside the one above. `,` or `;`; UTF-8 or Windows-1257. **Unconfirmed (#31):** no slot columns yet. | Backend |
 | Q3 | Default complexity weights and meaning | 1 = no penalty, 0 = excluded (#22); values in 5.3; one weight per class per search, no per-room override. | Backend |
 | Q4 | Are `rooms.event_types` needed? | Yes, to link a room to suitable event types and to seed the popularity list; can be dropped if unused. | Backend |
 | Q5 | Source of semester dates for the next-semester warning | Code constant or environment variable `PLACEHOLDER(#20)`, or read from ASIO. Not a table. Today there are three placeholder copies (#23, the UI stub, #54); #20 gives one source. | Backend |
@@ -452,4 +452,4 @@ Reported, not silently overridden (Standing rule 1):
 | #28 curricula, courses and curriculum groups (database) | Closed by this PR, partly; close the catalogue part as "not planned" | Curriculum groups are `saved_groups` with `kind = 'curriculum'`; the catalogue tables are not built (Q6). The original task list named #30, which is a backend issue; #28 is the matching database issue. |
 | #29 CSV storage bucket | Close as "not planned" | The raw CSV is not kept. If the backend needs it later, reopen. |
 | #30 curricula and course selection (backend) | Stays open | Backend work; its "Depends on #28" becomes "Depends on this PR". |
-| #31 parse CSV into time windows (backend) | Stays open; drop "Depends on #29" | It writes `searches.time_windows` and `csv_filename`. |
+| #31 parse CSV into time windows (backend) | Stays open; drop "Depends on #29" | It checks the file and returns its `csv` period (`POST /api/csv/check`, #31 Decisions); the search (#23) writes `searches.time_windows` and `csv_filename`. |

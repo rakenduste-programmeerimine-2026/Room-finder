@@ -4,14 +4,15 @@ import { createContext, use } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { hasSupabaseEnv } from "@/lib/supabase/env";
 import { createEventTypesAdapter, createRoomsAdapter } from "./catalogue";
+import { createCsvFilesAdapter } from "./csv-files";
 import type { Backend } from "./ports";
 import { createRoomGroupsAdapter } from "./room-groups";
 import { createStubBackend } from "./stubs";
 
 /**
  * The backend the app uses: the real adapters where they exist (rooms, event
- * types and room groups, #40 and #19), the stubs for the rest,
- * PLACEHOLDER(#20, #23, #30, #31). Without Supabase settings (tests, a
+ * types and room groups, #40 and #19; the CSV check, #31), the stubs for the
+ * rest, PLACEHOLDER(#20, #23, #30). Without Supabase settings (tests, a
  * checkout with no .env.local) everything stays on the stubs.
  */
 export function createBackend(): Backend {
@@ -23,6 +24,7 @@ export function createBackend(): Backend {
     rooms: createRoomsAdapter(client),
     eventTypes: createEventTypesAdapter(client),
     roomGroups: createRoomGroupsAdapter(client),
+    csvFiles: createCsvFilesAdapter(client),
   };
 }
 
