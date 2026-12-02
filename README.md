@@ -171,7 +171,7 @@ Mõlemad keskkonnad kasutavad hostitud Supabase'i projekti.
   Merge `main`-i on seega deploy.
 
 Build ehitab ka Pythoni lahendaja (`api/solve.py`) Vercel'i funktsiooniks
-`.python-version`-i ja `requirements.txt`-i järgi.
+`.python-version`-i ja `requirements.txt`-i järgi; selleks on vaja Pythonit ja `uv`-d.
 
 **GitHubi secret'id** (Settings → Secrets and variables → Actions):
 `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`.
