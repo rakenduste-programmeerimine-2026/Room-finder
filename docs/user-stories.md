@@ -244,11 +244,12 @@ Source: [PROMPT #73] "An admin panel to edit the room class rules (#68) and sing
 As an admin, I want to correct what ASIO and the sync get wrong about rooms, and decide which new event types everyone is offered, so that searches use sound data.
 
 Acceptance criteria:
-- Given a browser that is not an admin's, or admins cannot sign in yet, when `/admin` opens, then the panel is closed with a message and shows no data.
+- Given a browser that is not an admin's, or the admin tables do not exist yet, when `/admin` opens, then the panel is closed with the backend's reason and shows no data.
 - Given the rooms, then rooms with an unknown capacity come first, and the list is found by code, at most 20 at a time.
 - Given a capacity field, then 1 and 10 000 can be saved and 0, 10 001 and "1,5" cannot; empty clears the admin's capacity.
 - Given a room with ASIO's own "*", then its restriction field says that the restriction stays.
 - Given a class rule, then "Salvesta" is on only after a change, and saving sends the class's booking difficulty (or none), restriction and sync.
 - Given a queued type, when the admin presses "Kinnita" or "Lükka tagasi", then the panel asks once more; "Loobu" leaves the type waiting; after "Jah, …" the type leaves the queue.
 - Given the date 2027-01-15 (winter) or 2027-07-01 (summer), when it is saved, then the port gets 2027-01-14T22:00:00Z or 2027-06-30T21:00:00Z; "Eemalda kuupäev" clears it.
+- Given today in Tallinn is 2 December 2026, then 2 December cannot be saved and 3 December can; from Tallinn midnight on, 3 December cannot. A saved date that has come says that the fallback rule applies.
 - Given a save that fails, then the backend's message is shown in a toast and the input stays.
