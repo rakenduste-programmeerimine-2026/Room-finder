@@ -94,13 +94,11 @@ see on välisseadistus, mitte repo osa:
 | Muutuja | Keskkonnad | Väärtus |
 |---|---|---|
 | `SUPABASE_SECRET_KEY` | Preview, Production | Hostitud projekti secret key (Supabase → Project Settings → API Keys) |
-| `SOLVER_URL` (#45) | Preview, Production | Sama deploy'i `/api/solve` |
-| `SOLVER_SECRET` (#45) | Preview, Production | Juhuslik pikk saladus, sama mõlemal poolel |
+| `SOLVER_SECRET` (#45) | Preview, Production | Juhuslik pikk saladus (vt [Deploy](#deploy)) |
+| `SOLVER_URL` (#45) | – | Vercelis pole vaja: vaikimisi sama deploy'i `https://$VERCEL_URL/api/solve` |
 
-Preview-deploy'del on Deployment Protection sees, nii et otsing saab
-`/api/solve`-i kutsuda ainult möödaviiguga: Settings → Deployment Protection →
-Protection Bypass for Automation (kuidas backend seda kasutab, otsustatakse
-#45-s; kinnitamata).
+Deployment Protectioni läbib otsing päisega `x-vercel-protection-bypass`, kui
+Vercel annab muutuja `VERCEL_AUTOMATION_BYPASS_SECRET` (vt [Deploy](#deploy)).
 
 #### Uus migratsioon
 
@@ -183,10 +181,35 @@ Build ehitab ka Pythoni lahendaja (`api/solve.py`) Vercel'i funktsiooniks
 | `NEXT_PUBLIC_SUPABASE_URL` | Config |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Config |
 | `SUPABASE_SECRET_KEY` | Secret |
-| `SOLVER_URL`, `SOLVER_SECRET` | Secret, lisanduvad #45-ga |
+| `SOLVER_SECRET` | Secret (#45) |
 
 `NEXT_PUBLIC_`-muutujad pannakse build'i sisse, seega nende muutmine vajab uut
 deploy'd. Serveri saladuste kohta vt [Serveri saladused](#serveri-saladused-57).
+
+**Lahendaja Vercelis (#45).** Kõik funktsioonid jooksevad regioonis `fra1`
+(Supabase on Frankfurdis); `api/solve.py` ja otsingu route'i `maxDuration` on 300 s
+(Hobby maksimum; route'il seatud koodis). Otsing kutsub sama deploy'i `/api/solve`-i:
+
+- `SOLVER_URL` pole Vercelis vaja: kui see puudub, on aadress
+  `https://$VERCEL_URL/api/solve` (sama deploy, sama versioon). Kohalikult tuleb
+  `SOLVER_URL` anda nagu varem.
+- `SOLVER_SECRET` peab olema sama Node'i ja Pythoni poolel; lahendaja keeldub
+  ilma selleta (401). Ainult serveris, mitte kunagi `NEXT_PUBLIC_`-nimega.
+  Genereeri üks kord ja pane Vercelisse tüübiga *Sensitive* (Production ja Preview):
+
+  ```bash
+  openssl rand -base64 48
+  ```
+
+  ```powershell
+  $b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
+  ```
+
+- Deployment Protection: lülita sisse Settings → Deployment Protection →
+  **Protection Bypass for Automation**. Vercel seab siis ise muutuja
+  `VERCEL_AUTOMATION_BYPASS_SECRET` ja otsing saadab selle päises
+  `x-vercel-protection-bypass`. Ilma selleta ei jõua päring kaitstud
+  deploy'l lahendajani, vaid saab vastuseks Vercel'i sisselogimislehe.
 
 ## Skriptid
 
