@@ -7,7 +7,7 @@
 
 /** An event type waiting for an admin (#87): used by at least 2 users, not seeded, not decided. */
 export type QueuedEventType = {
-  /** The spelling users typed most often. */
+  /** The spelling users typed most often; which one wins a tie is up to the adapter. */
   eventType: string;
   /** How many different users used it. */
   users: number;

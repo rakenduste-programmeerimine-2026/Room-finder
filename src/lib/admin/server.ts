@@ -38,7 +38,8 @@ async function asAdmin<T>(deps: AdminDeps, label: string, act: (store: AdminStor
     store = deps.store();
   } catch (error) {
     if (error instanceof NotConfiguredError) return { ok: false, error: MESSAGES.notConfigured };
-    throw error;
+    console.error(`Admin action ${label} could not reach its store`, error);
+    return { ok: false, error: MESSAGES.failed };
   }
   try {
     if (!(await store.isAdmin(userId))) return { ok: false, error: MESSAGES.notAdmin };

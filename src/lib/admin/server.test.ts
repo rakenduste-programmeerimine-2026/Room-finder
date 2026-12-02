@@ -37,6 +37,14 @@ describe("who may act", () => {
     expect(await act(deps)).toEqual({ ok: false, error: "Administraatori tööriistad ei ole veel seadistatud." });
   });
 
+  it.each(actions)("%s logs a store that cannot be built for another reason, and answers in Estonian", async (_name, act) => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const deps: AdminDeps = { userId: async () => "admin-1", store: () => { throw new Error("no client"); } };
+    expect(await act(deps)).toEqual({ ok: false, error: "Muudatust ei saanud salvestada. Proovi uuesti." });
+    expect(log).toHaveBeenCalledOnce();
+    log.mockRestore();
+  });
+
   it.each(actions)("%s logs a store failure and answers in Estonian", async (_name, act) => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const failing: AdminStore = {
