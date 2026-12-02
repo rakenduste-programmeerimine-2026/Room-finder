@@ -25,7 +25,7 @@ function renderEditor({ group = null as RoomGroup | null, groups = [] as RoomGro
   render(
     <BackendContext value={backend}>
       <RoomGroupEditor catalog={catalog} group={group} groups={groups} attendees={attendees} onSaved={onSaved}
-        onCancel={onCancel} />
+        onCancel={onCancel} onRoomsRefreshed={() => {}} />
     </BackendContext>,
   );
   return { onSaved, onCancel, user: userEvent.setup() };
