@@ -57,6 +57,7 @@ Raised here; to be added to the issues named in the Owner column with the fronte
 - Mobile layout: the main use is a laptop during a meeting. Working assumption: below 1024 px the columns stack.
 - A list of earlier searches: not in the task; the data model keeps searches, so it can be added later.
 - Prototype links between frames and a Figma journey page: the journey is documented in Markdown instead.
+- Admin panel (`/admin`, #73): no frame. It follows the design choices above: cards on Gray 10, Estonian text, toasts for request errors with inline field checks, Tallinn dates on screen and UTC sent. It is not linked from the header, and the header's "Anonüümne sessioon" badge stays until admins can sign in (#72).
 
 ## Built differently from the mockup
 
