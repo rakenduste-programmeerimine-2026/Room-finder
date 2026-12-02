@@ -180,6 +180,17 @@ describe("TimeWindowTool", () => {
       expect(toast.warning).toHaveBeenCalledTimes(1);
     });
 
+    it("does not warn again when a warned date's time is cleared and filled in again", async () => {
+      await renderTool();
+      change("Päev 1: kuupäev", "2027-02-01");
+      change("Päev 1, vahemik 1: lõpp", "");
+      expect(screen.queryByText("Valitud päevad on järgmisel poolaastal")).not.toBeInTheDocument();
+
+      change("Päev 1, vahemik 1: lõpp", "12:00");
+      expect(screen.getByText("Valitud päevad on järgmisel poolaastal")).toBeInTheDocument();
+      expect(toast.warning).toHaveBeenCalledTimes(1);
+    });
+
     it("warns again when another next-semester date is added", async () => {
       const { user } = await renderTool();
       change("Päev 1: kuupäev", "2027-02-01");

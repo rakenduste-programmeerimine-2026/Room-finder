@@ -76,6 +76,22 @@ describe("stub backend", () => {
     });
   });
 
+  it.each([
+    ["no range", ["2027-01-29", "2027-01-30"], []],
+    ["a later range", ["2027-01-29", "2027-02-01"], ["next_semester"]],
+  ])("warns about the next semester only when %s ends after the warning date, as the search does (#83)", async (_, dates, warnings) => {
+    const { searches } = createStubBackend();
+    const built = buildTimeWindows(dates.map((date) => ({ date, ranges: [{ start: "10:00", end: "12:00" }] })), 60);
+    if (!built.ok) throw new Error();
+    const id = await searches.start({
+      name: null, eventType: "koosolek", durationMinutes: 60, attendees: null, roomCodes: ["DEMO-401"], roomGroupId: null,
+      complexityWeights: {}, timeWindows: built.windows, curricula: null, curriculumGroupId: null, csvFilename: null,
+    });
+    await searches.status(id);
+    const done = await searches.status(id);
+    expect(done.status === "done" && done.result.warnings).toEqual(warnings);
+  });
+
   it("makes up a class of the last chosen curriculum that starts 15 minutes after the best time", async () => {
     const { curricula, searches } = createStubBackend();
     const [first, second] = await curricula.list();

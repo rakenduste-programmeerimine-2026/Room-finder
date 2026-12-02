@@ -216,6 +216,12 @@ describe("datesInNextSemester", () => {
     expect(datesInNextSemester([day("2027-02-01", ["12:00", "10:00"], ["10:00", "10:05"])], S)).toEqual(["2027-02-01"]);
   });
 
+  it("does not count a range starting at a time skipped by the spring clock change", () => {
+    // 28 March 2027: 03:00–03:59 does not exist in Tallinn.
+    expect(datesInNextSemester([day("2027-03-28", ["03:30", "05:00"])], S)).toEqual([]);
+    expect(datesInNextSemester([day("2027-03-28", ["04:00", "05:00"])], S)).toEqual(["2027-03-28"]);
+  });
+
   it("ignores days without a valid date or without ranges", () => {
     expect(datesInNextSemester([day("2027-02-30", ["10:00", "12:00"]), day("2027-02-01")], S)).toEqual([]);
   });
