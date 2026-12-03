@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { NO_CSV, type CsvState } from "./csv";
 import { EMPTY_EVENT, readEvent } from "./event";
-import { requiredChecks, summarise, type SummaryInput } from "./search-summary";
+import { MAX_SEARCH_CURRICULA, requiredChecks, summarise, type SummaryInput } from "./search-summary";
 import { buildTimeWindows } from "./time/time-windows";
 
 const windows = (days: { date: string; ranges: number }[]) => {
@@ -25,6 +25,7 @@ const empty: SummaryInput = {
   curriculumGroup: null,
   curriculumCount: 0,
   weightsChanged: false,
+  fetches: null,
 };
 const values = (input: Partial<SummaryInput>) => summarise({ ...empty, ...input }).map((row) => row.value);
 
@@ -95,6 +96,21 @@ describe("summarise", () => {
   });
 });
 
+describe("summarise: the ASIO estimate (#50)", () => {
+  const row = (fetches: SummaryInput["fetches"]) => summarise({ ...empty, fetches }).find((r) => r.label === "ASIO päringud");
+
+  it("is left out until rooms and times are chosen", () => {
+    expect(row(null)).toBeUndefined();
+  });
+
+  it.each([
+    [{ min: 6, max: 150, budget: 150 }, "vähemalt 6, kuni 150, eelarve 150"],
+    [{ min: 6, max: 151, budget: 150 }, "vähemalt 6, kuni 151, eelarve 150: otsing võib eelarve ületada ja katkeda"],
+  ])("words %j", (fetches, value) => {
+    expect(row(fetches)?.value).toBe(value);
+  });
+});
+
 describe("requiredChecks", () => {
   const ready = { ...EMPTY_EVENT, eventType: "Koosolek" };
   const someTimes = { ok: true, windows: windows([{ date: "2026-12-01", ranges: 1 }]), csvFilename: null } as const;
@@ -129,6 +145,17 @@ describe("requiredChecks", () => {
       text: "Paranda ürituse andmeid",
       target: "uritus",
     });
+  });
+
+  it.each([
+    [MAX_SEARCH_CURRICULA, { min: 42, max: 150, budget: 150 }, []],
+    [MAX_SEARCH_CURRICULA + 1, { min: 44, max: 150, budget: 150 }, ["Vali kuni 20 õppekava (1.3)"]],
+    [0, { min: 150, max: 400, budget: 150 }, []],
+    [0, { min: 151, max: 400, budget: 150 }, ["Otsing vajaks ASIOst liiga palju andmeid: vali vähem õppekavu (1.3)"]],
+    [MAX_SEARCH_CURRICULA + 1, null, ["Vali kuni 20 õppekava (1.3)"]],
+  ])("with %i curricula and the estimate %j adds the broken limits", (curricula, fetches, texts) => {
+    const checks = requiredChecks(readEvent(ready), 1, someTimes, { curricula, fetches });
+    expect(checks.slice(3)).toEqual(texts.map((text) => ({ ok: false, text, target: "oppekavad" })));
   });
 
   it.each([

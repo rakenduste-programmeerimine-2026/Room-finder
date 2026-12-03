@@ -8,12 +8,14 @@ import { eventTypesContract } from "./contracts/event-types.contract";
 import { roomGroupsContract } from "./contracts/room-groups.contract";
 import { roomsContract } from "./contracts/rooms.contract";
 import { roomSyncContract } from "./contracts/room-sync.contract";
+import { searchLimitsContract } from "./contracts/search-limits.contract";
 import { searchesContract } from "./contracts/searches.contract";
 import { semesterContract } from "./contracts/semester.contract";
 import { createStubBackend } from "./stubs";
 
 semesterContract(() => createStubBackend().semester);
 roomsContract(() => createStubBackend().rooms);
+searchLimitsContract(() => createStubBackend().searchLimits);
 roomSyncContract(() => createStubBackend().roomSync);
 roomGroupsContract(() => createStubBackend().roomGroups);
 eventTypesContract(() => createStubBackend().eventTypes);
@@ -84,6 +86,7 @@ describe("stub backend", () => {
         best: { roomCode: "DEMO-401", start: "2027-02-01T08:00:00Z", end: "2027-02-01T09:00:00Z", score: 0.5 },
         unsuitableGroups: [],
         warnings: ["next_semester"],
+        checkedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/),
       },
     });
   });

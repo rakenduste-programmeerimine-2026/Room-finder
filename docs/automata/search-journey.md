@@ -69,7 +69,7 @@ S is the first local (Europe/Tallinn) date that gets the next-semester warning; 
 | CurriculumGroupEditor | save or overwrite | name invalid or taken; 0 or over 200 curricula; or the request fails | CurriculumGroupEditor, error toast, changes kept | [UNDERSTANDING] |
 | CurriculumGroupEditor | cancel | – | Composing, saved group unchanged | [UNDERSTANDING] |
 | Composing | "Leia aeg ja ruum" | at least one room; at least one valid time range; event type and duration set | Submitting | Rooms and time ranges: [REQUIREMENT #23] "Punktid 1.1 ja 1.2 on alati nõutud, 1.3 ja 1.4 on valikulised ning iga kombinatsioon neist on lubatud kaasaarvatud tühihulk." Event type and duration: [UNDERSTANDING] (data model 4.3, Q8). Whether an accepted CSV alone counts as a time range is UI-9; working assumption yes, from [REQUIREMENT #33] "Alternatiivselt saab 1.2) asemel kindla struktuuriga csv faili üles laadida". |
-| Composing | "Leia aeg ja ruum" | a required input is missing or the CSV is in Checking | Composing, button disabled, missing items listed; a missing item moves the focus to its section | [UNDERSTANDING] |
+| Composing | "Leia aeg ja ruum" | a required input is missing, the CSV is in Checking, more than 20 curricula are chosen, or the lowest ASIO estimate is over the budget (#50) | Composing, button disabled, missing items listed; a missing item moves the focus to its section | [UNDERSTANDING] |
 | Submitting | "Leia aeg ja ruum" again | – | Submitting, nothing sent | [UNDERSTANDING] (US-010) |
 | Submitting | "Katkesta ootamine" | – | Composing, inputs kept; the search id that arrives later is ignored | [UNDERSTANDING] |
 | Submitting | search created | – | Waiting | [UNDERSTANDING] |

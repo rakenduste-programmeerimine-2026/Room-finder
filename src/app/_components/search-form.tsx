@@ -128,6 +128,10 @@ export function SearchForm({ onSubmit, active }: SearchFormProps) {
     (Array.isArray(list) && list.find((g) => g.id === id)?.name) || null;
   const times = candidateTimes(manual, upload.csv, upload.together);
   const weightChanges = changedWeights(weights);
+  // The backend's estimate (#50): no request, and one date conversion per candidate day.
+  const fetches = times.ok && roomCodes.length > 0
+    ? backend.searchLimits.fetches({ curricula: chosenCurricula.length, rooms: roomCodes.length, windows: times.windows })
+    : null;
   const summary = summarise({
     event,
     roomGroup: nameOf(groups, rooms?.groupId),
@@ -137,9 +141,11 @@ export function SearchForm({ onSubmit, active }: SearchFormProps) {
     curriculumGroup: nameOf(curriculumGroups, curricula?.groupId),
     curriculumCount: chosenCurricula.length,
     weightsChanged: Object.keys(weightChanges).length > 0,
+    fetches,
   });
+  const checks = requiredChecks(read, roomCodes.length, times, { curricula: chosenCurricula.length, fetches });
   const submit = () => {
-    if (!read.ok || !times.ok || roomCodes.length === 0) return;
+    if (!read.ok || !times.ok || !checks.every((check) => check.ok)) return;
     onSubmit({
       input: {
         ...read.event,
@@ -232,7 +238,7 @@ export function SearchForm({ onSubmit, active }: SearchFormProps) {
             </section>
           </div>
 
-          <SearchSummary rows={summary} checks={requiredChecks(read, roomCodes.length, times)} onSubmit={submit} />
+          <SearchSummary rows={summary} checks={checks} onSubmit={submit} />
         </div>
       </div>
 
