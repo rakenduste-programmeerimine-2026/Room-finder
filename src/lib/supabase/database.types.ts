@@ -14,6 +14,40 @@ export type Database = {
   }
   public: {
     Tables: {
+      room_class_rules: {
+        Row: {
+          asio_class: string
+          complexity:
+            | Database["public"]["Enums"]["room_acquisition_complexity"]
+            | null
+          created_at: string
+          restricted: boolean
+          synced: boolean
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          asio_class: string
+          complexity?:
+            | Database["public"]["Enums"]["room_acquisition_complexity"]
+            | null
+          created_at?: string
+          restricted?: boolean
+          synced?: boolean
+          updated_at?: string
+        }
+        Update: {
+          asio_class?: string
+          complexity?:
+            | Database["public"]["Enums"]["room_acquisition_complexity"]
+            | null
+          created_at?: string
+          restricted?: boolean
+          synced?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
       room_sync_state: {
         Row: {
           approved_event_types: string[]
@@ -25,6 +59,7 @@ export type Database = {
           semester_safe_until: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           approved_event_types?: string[]
           created_at?: string
@@ -53,27 +88,40 @@ export type Database = {
           aliases: string[]
           asio_class: string | null
           asio_id: string | null
+          asio_restricted: boolean | null
           bookable_for_teaching: boolean
           capacity: number | null
+          capacity_override: number | null
           code: string
           complexity: Database["public"]["Enums"]["room_acquisition_complexity"]
+          complexity_override:
+            | Database["public"]["Enums"]["room_acquisition_complexity"]
+            | null
           created_at: string
           event_types: string[]
           restricted: boolean
+          restricted_override: boolean | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           aliases?: string[]
           asio_class?: string | null
           asio_id?: string | null
+          asio_restricted?: boolean | null
           bookable_for_teaching?: boolean
           capacity?: number | null
+          capacity_override?: number | null
           code: string
           complexity?: Database["public"]["Enums"]["room_acquisition_complexity"]
+          complexity_override?:
+            | Database["public"]["Enums"]["room_acquisition_complexity"]
+            | null
           created_at?: string
           event_types?: string[]
           restricted?: boolean
+          restricted_override?: boolean | null
           updated_at?: string
         }
         Update: {
@@ -81,13 +129,19 @@ export type Database = {
           aliases?: string[]
           asio_class?: string | null
           asio_id?: string | null
+          asio_restricted?: boolean | null
           bookable_for_teaching?: boolean
           capacity?: number | null
+          capacity_override?: number | null
           code?: string
           complexity?: Database["public"]["Enums"]["room_acquisition_complexity"]
+          complexity_override?:
+            | Database["public"]["Enums"]["room_acquisition_complexity"]
+            | null
           created_at?: string
           event_types?: string[]
           restricted?: boolean
+          restricted_override?: boolean | null
           updated_at?: string
         }
         Relationships: []
@@ -96,16 +150,17 @@ export type Database = {
         Row: {
           created_at: string
           id: string
-          items: Json
+          items: NonNullable<Json>
           kind: Database["public"]["Enums"]["saved_group_kind"]
           name: string
           owner_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
-          items: Json
+          items: NonNullable<Json>
           kind: Database["public"]["Enums"]["saved_group_kind"]
           name: string
           owner_id?: string
@@ -114,7 +169,7 @@ export type Database = {
         Update: {
           created_at?: string
           id?: string
-          items?: Json
+          items?: NonNullable<Json>
           kind?: Database["public"]["Enums"]["saved_group_kind"]
           name?: string
           owner_id?: string
@@ -125,7 +180,7 @@ export type Database = {
       searches: {
         Row: {
           attendees: number | null
-          complexity_weights: Json
+          complexity_weights: NonNullable<Json>
           created_at: string
           csv_filename: string | null
           curricula: Json | null
@@ -136,17 +191,18 @@ export type Database = {
           name: string | null
           owner_id: string
           result: Json | null
-          room_items: Json
+          room_items: NonNullable<Json>
           source_curriculum_group_id: string | null
           source_room_group_id: string | null
           started_at: string | null
           status: Database["public"]["Enums"]["search_status"]
-          time_windows: Json
+          time_windows: NonNullable<Json>
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           attendees?: number | null
-          complexity_weights?: Json
+          complexity_weights?: NonNullable<Json>
           created_at?: string
           csv_filename?: string | null
           curricula?: Json | null
@@ -157,17 +213,17 @@ export type Database = {
           name?: string | null
           owner_id?: string
           result?: Json | null
-          room_items: Json
+          room_items: NonNullable<Json>
           source_curriculum_group_id?: string | null
           source_room_group_id?: string | null
           started_at?: string | null
           status?: Database["public"]["Enums"]["search_status"]
-          time_windows: Json
+          time_windows: NonNullable<Json>
           updated_at?: string
         }
         Update: {
           attendees?: number | null
-          complexity_weights?: Json
+          complexity_weights?: NonNullable<Json>
           created_at?: string
           csv_filename?: string | null
           curricula?: Json | null
@@ -178,12 +234,12 @@ export type Database = {
           name?: string | null
           owner_id?: string
           result?: Json | null
-          room_items?: Json
+          room_items?: NonNullable<Json>
           source_curriculum_group_id?: string | null
           source_room_group_id?: string | null
           started_at?: string | null
           status?: Database["public"]["Enums"]["search_status"]
-          time_windows?: Json
+          time_windows?: NonNullable<Json>
           updated_at?: string
         }
         Relationships: [
@@ -205,7 +261,37 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      rooms_effective: {
+        Row: {
+          active: boolean | null
+          aliases: string[] | null
+          asio_capacity: number | null
+          asio_class: string | null
+          asio_id: string | null
+          bookable_for_teaching: boolean | null
+          capacity: number | null
+          capacity_override: number | null
+          code: string | null
+          complexity:
+            | Database["public"]["Enums"]["room_acquisition_complexity"]
+            | null
+          complexity_override:
+            | Database["public"]["Enums"]["room_acquisition_complexity"]
+            | null
+          created_at: string | null
+          event_types: string[] | null
+          hand_complexity:
+            | Database["public"]["Enums"]["room_acquisition_complexity"]
+            | null
+          listed: boolean | null
+          own_restricted: boolean | null
+          restricted: boolean | null
+          restricted_override: boolean | null
+          updated_at: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
     }
     Functions: {
       apply_room_sync: {
@@ -221,29 +307,35 @@ export type Database = {
         Returns: boolean
       }
       event_type_decisions: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           decision: string
           event_type: string
         }[]
       }
       event_type_popularity: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           event_type: string
           use_count: number
         }[]
       }
       event_type_review_queue: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           event_type: string
           user_count: number
         }[]
       }
-      get_room_sync_state: { Args: never; Returns: Record<string, unknown> }
-      get_semester_safe_until: { Args: never; Returns: string }
-      is_admin: { Args: never; Returns: boolean }
+      get_room_sync_state: {
+        Args: Record<PropertyKey, never>
+        Returns: Record<string, unknown>
+      }
+      get_semester_safe_until: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_utc_instant: { Args: { value: Json }; Returns: boolean }
       is_valid_complexity_weights: { Args: { weights: Json }; Returns: boolean }
       is_valid_group_items: {
@@ -275,8 +367,20 @@ export type Database = {
         Returns: boolean
       }
       is_valid_time_windows: { Args: { windows: Json }; Returns: boolean }
+      set_room_capacity: {
+        Args: { p_capacity: number; p_code: string }
+        Returns: boolean
+      }
+      set_room_overrides: {
+        Args: {
+          p_code: string
+          p_complexity: Database["public"]["Enums"]["room_acquisition_complexity"]
+          p_restricted: boolean
+        }
+        Returns: boolean
+      }
       set_semester_safe_until: {
-        Args: { p_safe_until: string | null }
+        Args: { p_safe_until: string }
         Returns: undefined
       }
       undo_event_type_decision: {
