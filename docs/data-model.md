@@ -33,7 +33,7 @@ Source: the team task description (backend role), quoted in issue #6 and in the 
 | 1.1 | Acquisition complexity class (Google Form, institute permission, university permission, write to owner, other) | `rooms.complexity`, enum `room_acquisition_complexity`. |
 | 1.1 | User-adjustable weight 0–1, rounded float | `searches.complexity_weights` (one weight per complexity class, 0–1, at most 2 decimals, checked by the database). Defaults are a code constant (**Unconfirmed**, section 9). |
 | 1.1 | Link to an existing event type (e.g. meeting) or add a new type for next time | `searches.event_type` (free text, trimmed); a new type exists once a search uses it. `rooms.event_types` links rooms to types (**Unconfirmed**). |
-| 1.1 | Event types ordered by popularity in the UI | Function `event_type_popularity()` returns only `(event_type, use_count)`: the types in `rooms.event_types`, types used by at least 2 different users, and the caller's own types; `use_count` counts all users' searches (section 4.4). |
+| 1.1 | Event types ordered by popularity in the UI | Function `event_type_popularity()` returns only `(event_type, use_count)`: the types in `rooms.event_types`, types used by at least 2 different users and approved by an admin (#87, 4.9), and the caller's own types; `use_count` counts all users' searches (section 4.4). |
 | 1.2 | Time tool: several days, several ranges per day | `searches.time_windows`: period → day → range → slot (section 5.4). |
 | 1.2 | Warning when the request concerns next semester's classes | The warning applies from an admin-set date, `room_sync_state.semester_safe_until` read through `get_semester_safe_until()` (#82; `src/lib/semester/` still uses its stub, `PLACEHOLDER(#82)`, until the backend switches to it), or else from the start of the first semester (1 Feb or 1 Sep, Tallinn midnight) that is not yet safe; a semester is safe from 2 months before it starts (#20). The rule is in `src/lib/semester/`, read by the UI through GET /api/semester. The search's warning in `searches.result.warnings` (#23) and the room sync (#54) still use their own copies, `PLACEHOLDER(#20)`, until they switch to it after #20 is merged. |
 | 1.3 | Optionally choose curricula and courses (structure as in ASIO) | `searches.curricula` (snapshot of the choice, ranked). The catalogue itself is read live from ASIO (#48): every group of the degree-level tabs ("Everything ASIO lists"); courses through ASIO's typed course search ("Typed course search"). |
@@ -186,10 +186,10 @@ Index: `(owner_id, created_at desc)` for "my searches". `event_type_popularity()
 `event_type` is free text, so a type typed by one user must not leak to others (**Unconfirmed decision**, Q12). A type is returned only when it is:
 
 - seeded (in `rooms.event_types`), or
-- used by at least 2 different owners, or
+- approved by an admin (`room_sync_state.approved_event_types`, 4.9), or
 - used by the caller (`owner_id = auth.uid()`).
 
-`use_count` still counts the searches of all users. A new type therefore appears to its author at once and to everyone once a second user picks it.
+`use_count` still counts the searches of all users. A new type therefore appears to its author at once, waits in the admins' queue once a second user picks it, and appears to everyone once an admin approves it (#87: "Both: 2 users, then admin (Recommended)"). Until #87 a second user was enough. An approved type stays shared even if fewer than 2 owners use it later, and a rejected one is never shared (both **Unconfirmed**).
 
 Privileges: `revoke execute` from `public` and `anon`, `grant execute` to `authenticated` only.
 
@@ -214,9 +214,11 @@ The fourth table (#53). The room list is refreshed lazily, at most once a day fo
 | `id` | `boolean` | PK | `true` | `check (id)`: only one row can exist. The migration inserts it, so a claim is always one `update`. |
 | `last_synced_at` | `timestamptz` | null | – | Set by `apply_room_sync()`. Null = never synced. |
 | `last_attempt_at` | `timestamptz` | null | – | Set by `claim_room_sync_attempt()`. |
-| `semester_safe_until` | `timestamptz` | null | – | The admin-set start of the next-semester warning (#82, #20 Decisions: "Admin sets a date"): the UTC instant of Tallinn midnight on the first day that gets the warning. Null = not set, the fallback rule in `src/lib/semester/` applies. Not checked to be a Tallinn midnight; the backend rounds a time of day down (#20, **Unconfirmed**). Written by the service role for now (SQL Editor); by admins once #72 adds `is_admin()` and #73 the panel. Kept in this one-row table instead of a new one (**Unconfirmed**). |
+| `approved_event_types` | `text[]` | not null | `'{}'` | Event types an admin approved (#87, 4.9), as `lower(btrim(event_type))`. Shared with everyone. |
+| `rejected_event_types` | `text[]` | not null | `'{}'` | Event types an admin rejected (#87, 4.9), same keys. Never shared, never queued again. |
+| `semester_safe_until` | `timestamptz` | null | – | The admin-set start of the next-semester warning (#82, #20 Decisions: "Admin sets a date"): the UTC instant of Tallinn midnight on the first day that gets the warning. Null = not set, the fallback rule in `src/lib/semester/` applies. Not checked to be a Tallinn midnight; the backend rounds a time of day down (#20, **Unconfirmed**). Written by an admin through `set_semester_safe_until()` (#72, 4.8), or by the service role directly. Kept in this one-row table instead of a new one (**Unconfirmed**). |
 
-Row level security is on with no policies, and `anon` and `authenticated` have no privileges. The functions below are `security definer`, `set search_path = ''`, and only `service_role` may execute them (`revoke … from public, anon, authenticated`), except `get_semester_safe_until()`.
+Row level security is on with no policies, and `anon` and `authenticated` have no privileges. The functions below are `security definer`, `set search_path = ''`, and only `service_role` may execute them (`revoke … from public, anon, authenticated`), except `get_semester_safe_until()` and the admin function in 4.8.
 
 - `claim_room_sync_attempt(p_now timestamptz, p_min_gap_ms bigint) returns boolean`: one `update … set last_attempt_at = p_now where last_attempt_at is null or last_attempt_at <= p_now - gap`. Postgres re-checks the condition under the row lock, so of two simultaneous claims one wins. The caller gives the time, as the backend's contract does (`claimAttempt(now, minGapMs)`, #54), and the gap's end is included (**Unconfirmed**). The PGlite tests run on one connection, so they cannot prove real concurrency; the backend's integration test against local Supabase does (#53).
 - `get_room_sync_state(out last_synced_at, out last_attempt_at)`: the row, returned by PostgREST as one object. PostgREST writes times as `…+00:00`; the backend's adapter converts them to its `…Z` form.
@@ -232,6 +234,29 @@ Applies one sync, planned by the backend (`RoomSyncPlan` in `src/lib/rooms/plan.
 4. `room_sync_state.last_synced_at = p_synced_at where id` (not `last_attempt_at`). The `where id` was added by `20261202120000_fix_apply_room_sync_where.sql` (#67, see section 6).
 
 Rows the plan does not name, such as the seed `DEMO-` rooms, stay as they are (#54 plan.ts: "Rows without an ASIO id are left alone"). **Unconfirmed:** a plan of the wrong shape, or a code or ASIO id twice in `upserts`, is rejected with an error; an unknown code in `release` or `deactivate` changes nothing; other keys such as `counts` are ignored; any failing row rolls the whole sync back. Same privileges as 4.6.
+
+### 4.8 Admins and `is_admin()`
+
+A few admins sign in with email and password (#72) to use the admin panel (#73). Everyone else stays anonymous.
+
+- **Who is an admin.** A user whose `auth.users.raw_app_meta_data` holds `"role": "admin"`. Supabase copies it into the JWT as `app_metadata`. Only the service role (dashboard SQL or the Auth admin API) can set it; a user can change only their own `user_metadata`, which `is_admin()` ignores. No admins table (the database & quality role's choice, **Unconfirmed** against #72's "An `admins` table"). How to add one: README.
+- **`is_admin() returns boolean`**: true when the caller's JWT has `app_metadata.role = 'admin'` and is not anonymous. `stable`, `security definer`, `set search_path = ''`. Executable by `anon`, `authenticated` and `service_role`, so policies can use it; the service role itself is not an admin. The role comes from the JWT, so a grant or revoke takes effect at the admin's next sign-in or token refresh (at most an hour, **Unconfirmed**).
+- **`set_semester_safe_until(p_safe_until timestamptz) returns void`** (#82): admins only (`insufficient_privilege` otherwise), `security definer`, `set search_path = ''`, `update … where id`. Null clears the date. Executable by `authenticated` only.
+- Every `security definer` function that writes for an admin checks `is_admin()` itself; a Server Action's check is not enough (#72, #87).
+- **Later:** the row level security for `room_class_rules` and the per-room overrides uses `is_admin()` when #69 adds them.
+
+### 4.9 Event type approval (#87)
+
+A new event type reaches everyone's suggestions only after an admin approves it (#87: "Both: 2 users, then admin (Recommended)"). Decisions are kept as keys, `lower(btrim(event_type))`, in `room_sync_state.approved_event_types` and `rejected_event_types` instead of a new table (the database & quality role's choice; #87 proposed an `event_type_reviews` table, so who decided and when is not stored, **Unconfirmed**). Clients cannot read the columns.
+
+All four functions are `security definer`, `set search_path = ''`, check `is_admin()` themselves (`insufficient_privilege` "admins only" otherwise), and are executable by `authenticated` only. They return aggregates or keys, never owners or searches.
+
+- `event_type_review_queue() returns table (event_type text, user_count bigint)`: types used by at least 2 different owners, grouped by `lower(btrim())`, not seeded and not decided; the most used spelling (`mode()`; ties are up to Postgres), most users first, then by spelling. Backend: `AdminStore.eventTypeQueue()`.
+- `decide_event_type(p_event_type text, p_decision text) returns boolean`: `'approved'` or `'rejected'` (anything else is an error); matched case-insensitively and trimmed. False when the type is not in the queue. Backend: `AdminStore.decideEventType()`.
+- `undo_event_type_decision(p_event_type text) returns boolean`: removes the decision, so the type is not shared and returns to the queue if 2+ owners still use it. False when it was not decided. Asked for by the database & quality role; the backend's port has no action for it yet (**Unconfirmed**).
+- `event_type_decisions() returns table (event_type text, decision text)`: the decided keys, for taking one back.
+
+Every `update` has `where id` (section 6).
 
 ## 5. JSON shapes
 
@@ -376,14 +401,14 @@ The database only checks that `result` is a JSON object; its content belongs to 
 
 ## 6. Row level security
 
-- **Anonymous sign-in.** Users never create accounts. `ensureAnonymousSession` gives every browser its own `auth.uid()` and the `authenticated` role. The `anon` role (no session) gets no table access and cannot run `event_type_popularity()`. Decided in #40 (not merged yet): the browser gets its session, kept in a cookie, when the room catalogue is first read as the form loads ("Cookie session on page load"); a returning browser keeps its user.
+- **Anonymous sign-in.** Users never create accounts; the only exception is the admins (4.8). `ensureAnonymousSession` gives every browser its own `auth.uid()` and the `authenticated` role. The `anon` role (no session) gets no table access and cannot run `event_type_popularity()`. Decided in #40 (not merged yet): the browser gets its session, kept in a cookie, when the room catalogue is first read as the form loads ("Cookie session on page load"); a returning browser keeps its user.
 - **Privileges first, policies second.** As in the previous project, Supabase's default `grant all` to `anon` and `authenticated` is revoked and only the needed privileges are granted, so a wrong policy cannot expose more.
 - **Service role** bypasses RLS and is used only in server code: `createAdminClient()` in `src/lib/supabase/admin.ts` (#57), with `SUPABASE_SECRET_KEY` from the server environment (the shell locally, Vercel env when deployed), never in `.env.local`, the repository or the client. The file imports `server-only`, so a Client Component cannot import it.
 
 | Table | `authenticated` privileges | Policies |
 |---|---|---|
 | `rooms` | `select` | Everyone signed in can read, inactive rooms too. No insert, update or delete from clients. |
-| `room_sync_state` | none | RLS on, no policies. Only the service role, through the functions in 4.6 and 4.7; everyone reads `semester_safe_until` through `get_semester_safe_until()`. |
+| `room_sync_state` | none | RLS on, no policies. Only the service role, through the functions in 4.6 and 4.7; admins write `semester_safe_until` through `set_semester_safe_until()` (4.8) and the event type decisions through the functions in 4.9; everyone reads `semester_safe_until` through `get_semester_safe_until()`. |
 | `saved_groups` | `select`, `insert`, `update (name, items)`, `delete` | All four: `owner_id = (select auth.uid())`. Another user's rows are invisible and unchangeable. |
 | `searches` | `select`, `insert`, `update (name)`, `delete` | All four: owner only. The insert check also requires `status = 'pending'`, `result is null`, `error is null`, so a client cannot fake a result. `status`, `result`, `error` are changed by the server code with the service role; `started_at` only by its trigger (4.3). |
 
@@ -425,7 +450,7 @@ The database only checks that `result` is a JSON object; its content belongs to 
 | Q9 | Production room catalogue | **Answered (#54):** "beginning of semester, once a month with the option to request a refresh in the frontend once a day", "Lazy, no scheduler", "Keep, mark inactive". Database side built in #53 (4.1, 4.6, 4.7); the backend's sync is not merged yet. | Backend |
 | Q10 | Does the search run asynchronously? | **Answered (#23, not merged yet):** yes, within `maxDuration = 300` ("Use Vercel's 300 s"). **Unconfirmed:** `POST /api/searches/[id]/run` claims the search and answers 202; the search runs after the response. | Backend |
 | Q11 | Does the backend save the search result in the database (`searches.status`, `result`, `error` with the service role) or only send it to the frontend? | It saves it with the service role: safe, because the client cannot fake a result (clients have no update privilege on these columns). The service role key is used only in server code and never reaches the client or the repository. **Answered in part (#23):** errors are Estonian text ("Estonian text"). The server-only client is built: `createAdminClient()` in `src/lib/supabase/admin.ts` (#57). | Backend |
-| Q12 | Which event types may a user see? | Seeded types, types used by at least 2 different users, and the user's own types; `use_count` counts all users. A single user's free text never reaches others. | Team |
+| Q12 | Which event types may a user see? | Seeded types, types used by at least 2 different users and approved by an admin (#87), and the user's own types; `use_count` counts all users. A single user's free text never reaches others. | Team |
 | Q13 | Capacity classes for a room with unknown capacity (#49) | A code constant or enum, not a table (the user's decision: "mahutavusklassid enum'i või koodikonstandina, mitte tabelina"). Which role owns the constant and its values (e.g. "väike 1–10", "keskmine 11–30", "suur 31–100", "saal 101+" in #49) are open. Until then the database stores only `rooms.capacity = null`. | Team |
 | Q14 | Where the organiser's answer for an unknown capacity is stored (#49) | Open. #49's working assumption: per search, in the `room_items` snapshot; that would need `is_valid_group_items()` to allow a key besides `room_code`. The answer never updates the shared `rooms` catalogue (#49). | Team |
 

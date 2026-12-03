@@ -16,26 +16,32 @@ export type Database = {
     Tables: {
       room_sync_state: {
         Row: {
+          approved_event_types: string[]
           created_at: string
           id: boolean
           last_attempt_at: string | null
           last_synced_at: string | null
+          rejected_event_types: string[]
           semester_safe_until: string | null
           updated_at: string
         }
         Insert: {
+          approved_event_types?: string[]
           created_at?: string
           id?: boolean
           last_attempt_at?: string | null
           last_synced_at?: string | null
+          rejected_event_types?: string[]
           semester_safe_until?: string | null
           updated_at?: string
         }
         Update: {
+          approved_event_types?: string[]
           created_at?: string
           id?: boolean
           last_attempt_at?: string | null
           last_synced_at?: string | null
+          rejected_event_types?: string[]
           semester_safe_until?: string | null
           updated_at?: string
         }
@@ -210,6 +216,17 @@ export type Database = {
         Args: { p_min_gap_ms: number; p_now: string }
         Returns: boolean
       }
+      decide_event_type: {
+        Args: { p_decision: string; p_event_type: string }
+        Returns: boolean
+      }
+      event_type_decisions: {
+        Args: never
+        Returns: {
+          decision: string
+          event_type: string
+        }[]
+      }
       event_type_popularity: {
         Args: never
         Returns: {
@@ -217,8 +234,16 @@ export type Database = {
           use_count: number
         }[]
       }
+      event_type_review_queue: {
+        Args: never
+        Returns: {
+          event_type: string
+          user_count: number
+        }[]
+      }
       get_room_sync_state: { Args: never; Returns: Record<string, unknown> }
       get_semester_safe_until: { Args: never; Returns: string }
+      is_admin: { Args: never; Returns: boolean }
       is_utc_instant: { Args: { value: Json }; Returns: boolean }
       is_valid_complexity_weights: { Args: { weights: Json }; Returns: boolean }
       is_valid_group_items: {
@@ -250,6 +275,14 @@ export type Database = {
         Returns: boolean
       }
       is_valid_time_windows: { Args: { windows: Json }; Returns: boolean }
+      set_semester_safe_until: {
+        Args: { p_safe_until: string | null }
+        Returns: undefined
+      }
+      undo_event_type_decision: {
+        Args: { p_event_type: string }
+        Returns: boolean
+      }
     }
     Enums: {
       room_acquisition_complexity:
