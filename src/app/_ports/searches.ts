@@ -78,7 +78,7 @@ export function fromStoredResult(stored: StoredResult): SearchResult {
 }
 
 export function createSearchesAdapter(
-  client: Client,
+  client: () => Client,
   options: { fetch?: typeof fetch; now?: () => number } = {},
 ): Searches {
   const send = options.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
@@ -86,7 +86,7 @@ export function createSearchesAdapter(
 
   return {
     async start(input: SearchInput) {
-      await ensureAnonymousSession(client);
+      await ensureAnonymousSession(client());
       const row = {
         name: input.name,
         event_type: input.eventType,
@@ -100,7 +100,7 @@ export function createSearchesAdapter(
         source_curriculum_group_id: input.curriculumGroupId,
         csv_filename: input.csvFilename,
       };
-      const insert = (values: typeof row) => client.from("searches").insert(values).select("id").single();
+      const insert = (values: typeof row) => client().from("searches").insert(values).select("id").single();
       let { data, error } = await insert(row);
       // A source group only remembers where the rooms or curricula came from (data model 4.3):
       // if it no longer exists, the search is saved without it rather than failing.
@@ -118,7 +118,7 @@ export function createSearchesAdapter(
     },
 
     async status(id: string): Promise<SearchStatus> {
-      const { data, error } = await client
+      const { data, error } = await client()
         .from("searches")
         .select("status, result, error, created_at, started_at")
         .eq("id", id)
