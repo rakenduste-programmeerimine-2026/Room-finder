@@ -15,16 +15,23 @@ import { refreshRooms, syncIfDue, toUtcInstant, type RefreshAnswer, type RoomCat
  * Each room gets its ASIO class from the class pages (#68): null when the pages list it under
  * none, absent when not every page could be read, so it keeps its previous class.
  */
-export async function fetchRoomListFresh(fetchPage: (url: string) => Promise<string> = createPageFetcher()): Promise<AsioRoom[]> {
+export async function fetchRoomListFresh(
+  fetchPage: (url: string) => Promise<string> = createPageFetcher(),
+  /** The classes that are not synced: their pages are required (#74 "Editable for all"). */
+  unsynced?: string[],
+): Promise<AsioRoom[]> {
   const html = await fetchPage(roomListUrl());
   const rooms = parseRoomList(html);
-  const { classOf, complete } = await readRoomClasses(fetchPage, html);
+  const { classOf, complete } = await readRoomClasses(fetchPage, html, unsynced === undefined ? {} : { required: unsynced });
   return rooms.map((room) => {
     const asioClass = classOf.get(room.id);
     if (asioClass !== undefined) return { ...room, asioClass };
     return complete ? { ...room, asioClass: null } : room;
   });
 }
+
+/** The production list reader, with the unsynced classes' pages required. */
+const freshList = (unsynced: string[]) => fetchRoomListFresh(undefined, unsynced);
 
 export class NotConfiguredError extends Error {}
 
@@ -52,7 +59,7 @@ export type RefreshResult = ({ ok: true } & RefreshAnswer) | { ok: false; error:
 export async function handleRefresh(deps: {
   userId: () => Promise<string | null>;
   store: () => RoomCatalogueStore;
-  fetchRoomList?: () => Promise<AsioRoom[]>;
+  fetchRoomList?: (unsynced: string[]) => Promise<AsioRoom[]>;
   now?: () => string;
   onRefreshed?: () => void;
 }): Promise<RefreshResult> {
@@ -76,7 +83,7 @@ async function refreshOnce(deps: Parameters<typeof handleRefresh>[0]): Promise<R
     return { ok: false, error: "Ruumide nimekirja uuendamine ei ole veel seadistatud." };
   }
   try {
-    const sync: SyncDeps = { store, fetchRoomList: deps.fetchRoomList ?? fetchRoomListFresh, now: deps.now ?? now };
+    const sync: SyncDeps = { store, fetchRoomList: deps.fetchRoomList ?? freshList, now: deps.now ?? now };
     return { ok: true, ...(await refreshRooms(sync)) };
   } catch (error) {
     console.error("Room list refresh failed", error);
@@ -95,7 +102,7 @@ async function refreshOnce(deps: Parameters<typeof handleRefresh>[0]): Promise<R
 export function syncRoomsIfDueAfter(schedule: (task: () => Promise<void>) => void, store?: () => RoomCatalogueStore): void {
   schedule(async () => {
     try {
-      await syncIfDue({ store: (store ?? roomStore)(), fetchRoomList: fetchRoomListFresh, now });
+      await syncIfDue({ store: (store ?? roomStore)(), fetchRoomList: freshList, now });
     } catch (error) {
       if (!(error instanceof NotConfiguredError)) console.error("Lazy room sync failed", error);
     }

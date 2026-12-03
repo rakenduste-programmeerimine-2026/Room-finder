@@ -11,7 +11,14 @@ import { SearchWaiting } from "./search-waiting";
 
 const START_FAILED = "Otsingut ei õnnestunud alustada. Sinu sisendid on alles, proovi uuesti.";
 const FAILED = "Otsing ebaõnnestus. Sinu sisendid on alles, proovi mõne minuti pärast uuesti.";
-const TIMED_OUT = "Vastust ei tulnud 2 minuti jooksul. Sinu sisendid on alles, proovi uuesti.";
+const TIMED_OUT = "Vastust ei tulnud 5 minuti jooksul. Sinu sisendid on alles, proovi uuesti.";
+
+/** The backend's own text for a failed search (#23: "Estonian text"), or the general one (#58 Decisions). */
+export function failedMessage(error: string): string {
+  const text = error.trim();
+  if (!text) return FAILED;
+  return `${text}${/[.!?]$/.test(text) ? "" : "."} Sinu sisendid on alles.`;
+}
 
 /**
  * The search journey (docs/automata/search-journey.md): the form, the loading
@@ -37,7 +44,7 @@ export function SearchJourney() {
     return true;
   }, []);
 
-  // Waiting: ask for the status every 2 s and give up after 2 minutes (UI-3).
+  // Waiting: ask for the status every 2 s and give up after 5.5 minutes (UI-3, #58).
   const waitingFor = run.state === "waiting" ? run.id : null;
   useEffect(() => {
     if (!waitingFor) return;
@@ -48,7 +55,8 @@ export function SearchJourney() {
         backend.searches
           .status(waitingFor)
           .then(
-            (status) => live && send({ type: "status", id: waitingFor, status }, status.status === "failed" ? FAILED : undefined),
+            (status) =>
+              live && send({ type: "status", id: waitingFor, status }, status.status === "failed" ? failedMessage(status.error) : undefined),
             () => {}, // a failed check is tried again until the time limit
           )
           .finally(() => live && check());
@@ -91,7 +99,7 @@ export function SearchJourney() {
       {(run.state === "submitting" || run.state === "waiting") && (
         <SearchWaiting step={run.state === "waiting" ? run.status : "submitting"}
           roomCount={sent?.input.roomCodes.length ?? 0} curriculumCount={sent?.input.curricula?.length ?? 0}
-          onCancel={back} />
+          since={sent?.at ?? null} onCancel={back} />
       )}
       {run.state === "result" && sent && (
         <SearchResultView sent={sent} best={run.best} result={run.result} onEdit={back} onNew={startOver} />

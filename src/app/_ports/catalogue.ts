@@ -21,7 +21,7 @@ export function createRoomsAdapter(client: () => Client): Rooms {
       await ensureAnonymousSession(supabase);
       const { data, error } = await supabase
         .from("rooms")
-        .select("code, capacity, bookable_for_teaching, aliases, complexity, event_types");
+        .select("code, capacity, bookable_for_teaching, aliases, complexity, event_types, restricted, active");
       if (error) throw new Error(`Ruumide lugemine ebaõnnestus: ${error.message}`);
       return data.map((room) => ({
         code: room.code,
@@ -30,6 +30,8 @@ export function createRoomsAdapter(client: () => Client): Rooms {
         aliases: room.aliases,
         complexity: room.complexity,
         eventTypes: room.event_types,
+        restricted: room.restricted,
+        active: room.active,
       }));
     },
   };

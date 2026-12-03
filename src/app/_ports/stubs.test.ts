@@ -7,6 +7,7 @@ import { curriculumGroupsContract } from "./contracts/curriculum-groups.contract
 import { eventTypesContract } from "./contracts/event-types.contract";
 import { roomGroupsContract } from "./contracts/room-groups.contract";
 import { roomsContract } from "./contracts/rooms.contract";
+import { roomSyncContract } from "./contracts/room-sync.contract";
 import { searchLimitsContract } from "./contracts/search-limits.contract";
 import { searchesContract } from "./contracts/searches.contract";
 import { semesterContract } from "./contracts/semester.contract";
@@ -15,6 +16,7 @@ import { createStubBackend } from "./stubs";
 semesterContract(() => createStubBackend().semester);
 roomsContract(() => createStubBackend().rooms);
 searchLimitsContract(() => createStubBackend().searchLimits);
+roomSyncContract(() => createStubBackend().roomSync);
 roomGroupsContract(() => createStubBackend().roomGroups);
 eventTypesContract(() => createStubBackend().eventTypes);
 searchesContract(() => createStubBackend().searches, { pause: 0 });
@@ -27,6 +29,16 @@ describe("stub backend", () => {
     const { curricula } = createStubBackend();
     expect((await curricula.searchCourses("  Demo   STATISTIKA ")).map((c) => c.name)).toEqual(["Demo statistika"]);
     expect(await curricula.searchCourses("zz")).toEqual([]);
+  });
+
+  it("refreshes the room list once, then refuses until the next day (PLACEHOLDER #94)", async () => {
+    const { roomSync } = createStubBackend();
+    expect(await roomSync.state()).toEqual({ lastSyncedAt: "2026-11-30T06:00:00Z", nextRefreshAt: null });
+    const first = await roomSync.refresh();
+    expect(first.refreshed).toBe(true);
+    const second = await roomSync.refresh();
+    expect(second).toEqual({ ...first, refreshed: false });
+    expect(Date.parse(second.nextRefreshAt!) - Date.parse(second.lastSyncedAt!)).toBe(24 * 60 * 60 * 1000);
   });
 
   it("hands out copies, so the caller cannot change the store", async () => {
@@ -77,6 +89,22 @@ describe("stub backend", () => {
         checkedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/),
       },
     });
+  });
+
+  it.each([
+    ["no range", ["2027-01-29", "2027-01-30"], []],
+    ["a later range", ["2027-01-29", "2027-02-01"], ["next_semester"]],
+  ])("warns about the next semester only when %s ends after the warning date, as the search does (#83)", async (_, dates, warnings) => {
+    const { searches } = createStubBackend();
+    const built = buildTimeWindows(dates.map((date) => ({ date, ranges: [{ start: "10:00", end: "12:00" }] })), 60);
+    if (!built.ok) throw new Error();
+    const id = await searches.start({
+      name: null, eventType: "koosolek", durationMinutes: 60, attendees: null, roomCodes: ["DEMO-401"], roomGroupId: null,
+      complexityWeights: {}, timeWindows: built.windows, curricula: null, curriculumGroupId: null, csvFilename: null,
+    });
+    await searches.status(id);
+    const done = await searches.status(id);
+    expect(done.status === "done" && done.result.warnings).toEqual(warnings);
   });
 
   it("makes up a class of the last chosen curriculum that starts 15 minutes after the best time", async () => {

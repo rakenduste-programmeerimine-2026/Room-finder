@@ -41,6 +41,8 @@ Acceptance criteria:
 - Given a name with spaces around it, when I save, then it is saved without them.
 - Given a name of 0 or 101 characters, only spaces, or one I already use, when I save, then I stay in the editor with an error toast and my changes.
 - Given 0 rooms, when I save, then I stay in the editor with an error toast; given 200 rooms, then "+ Lisa" is disabled.
+- Given a room that ASIO lists with "*", then it is marked "kehtivad kasutuspiirangud" in the editor, on the form and in the result; given a room ASIO no longer lists, then it is not offered, and in a saved group it is marked "pole enam ASIOs" (#55).
+- Given the room list's refresh is allowed, when I press "Uuenda ruumide nimekirja", then the list is read from ASIO, the rooms are read again and the button stays off; given it was refreshed in the last 24 hours, then the button is off with the time from which it is allowed again, in Tallinn time (#55, #54; automaton: [room list refresh button](automata/room-refresh-button.md)).
 - Given the save request fails, when I save, then I stay in the editor with an error toast and my changes.
 - Given unsaved changes, when I cancel, then I return to the form and the saved group is unchanged.
 
@@ -95,7 +97,8 @@ As an organiser, I want a warning when my days are in the next semester, so that
 
 Acceptance criteria:
 - Given the warning starts on local date S (usually the next semester's first day not yet safe; an admin may set another day, #20), when I add the local date S − 1, then no warning is shown.
-- Given the same, when I add S (its UTC start is S 00:00 Europe/Tallinn), then a warning toast appears and a banner stays in the time section.
+- Given the same, when I add S (its UTC start is S 00:00 Europe/Tallinn), then a warning toast appears and a banner says "Hoiatus alates: S" in the time section, even while the day's range is too short for the event (#83).
+- Given a range on S − 1 that ends at 24:00, then no warning is shown, as the range ends exactly at S's midnight and not after it (#20: "Range ends after cut-off").
 
 ### US-008: Upload a CSV file
 
@@ -118,7 +121,7 @@ Acceptance criteria:
 
 ### US-009: Choose, rank and save curricula and courses
 
-Automaton: search journey, Composing → CurriculumGroupEditor → Composing, and CurriculumGroupEditor → CurriculumGroupEditor
+Automaton: search journey, Composing → CurriculumGroupEditor → Composing, and CurriculumGroupEditor → CurriculumGroupEditor; [course search](automata/course-search.md)
 Source: [REQUIREMENT #32] "Kasutaja saab valida kas varem kokkupandud gruppide seast, valida grupi ja tagantjärele muuta seda ning uue nimega salvestada ja eelisjärjekorra õppekavade vahel koostada."
 
 As an organiser, I want to pick curricula and optionally courses whose classes the event must avoid, and rank them, so that the most important students can attend.
@@ -131,6 +134,9 @@ Acceptance criteria:
 - Given 1 or 200 curricula and a valid name, when I save, then it is saved; given 0 curricula, or a name that is invalid or taken, then I stay in the editor with an error toast and my changes.
 - Given the save request fails, when I save, then I stay in the editor with an error toast and my changes.
 - Given unsaved changes, when I cancel, then the saved group is unchanged.
+- Given a chosen curriculum, when I type at least 3 characters of a course code or name in "Otsi ainet koodi või nime järgi" and stop for 400 ms, then up to 50 courses from ASIO are listed, and "Lisa" adds one at the end of that curriculum's courses (#79, #48).
+- Given fewer than 3 or more than 64 characters, then nothing is asked; given an answer to an older text, then it is ignored; given the search fails, then an error toast shows the backend's message (#79).
+- Given a chosen course, when I press its ×, then it is removed; with no course left, the whole curriculum counts (#79).
 - Given a curriculum with no courses chosen, when the search is sent, then the whole curriculum counts.
 - Given no curricula, when I search, then the search runs (1.3 is optional).
 
@@ -161,8 +167,9 @@ As an organiser, I want to see that the search is running, so that I know the ap
 Acceptance criteria:
 - Given a pending or running search, when I wait, then the loading screen shows progress and "Katkesta ootamine": "Salvestan otsingu" while the search is sent, "Ootan järjekorras" while it is `pending`, "Kogun ASIOst andmeid … ja arvutan parima aja ja ruumi" while it is `running`.
 - Given a status check that gets no answer, then the next check follows 2 s later.
-- Given a failed search, when the status arrives, then I return to the form with my inputs and an error toast.
-- Given no answer after 2 minutes, then I return to the form with my inputs and an error toast (UI-3, working assumption).
+- Given a waiting search, then the loading screen shows the time since I pressed "Leia aeg ja ruum" (#58).
+- Given a failed search, when the status arrives, then I return to the form with my inputs and an error toast with the backend's text, or a general one if it gives none (#58).
+- Given a search still running after 300 s, then the backend reports it failed (#23); given no answer at all after 5.5 minutes, then I return to the form with my inputs and an error toast (UI-3, #58).
 - Given I press "Katkesta ootamine", then I return to the form with my inputs.
 
 ### US-012: See the best time and room

@@ -1,8 +1,12 @@
 import type { Best, SearchResult, SearchStatus } from "@/app/_ports/ports";
 
-/** How often the loading screen asks for the status, and when it gives up (UI-3, working assumption). */
+/**
+ * How often the loading screen asks for the status, and when it gives up (UI-3). The backend reports a
+ * search still running after 300 s as `failed` (#23: "Use Vercel's 300 s", "Tighten + stuck rule"), so
+ * its answer normally comes first; the UI's limit is for checks that never answer (#58).
+ */
 export const POLL_MS = 2_000;
-export const GIVE_UP_MS = 120_000;
+export const GIVE_UP_MS = 330_000;
 
 /**
  * The search journey from "Leia aeg ja ruum" on (docs/automata/search-journey.md).

@@ -2,7 +2,7 @@ import { DEFAULT_WEIGHTS } from "@/app/_lib/complexity";
 import { toUtcInstant } from "@/app/_lib/time/tallinn";
 import { buildTimeWindows } from "@/app/_lib/time/time-windows";
 import { createSearchLimitsAdapter } from "./search-limits";
-import type { AsioGroup, Backend, CsvCheck, Course, Curriculum, GroupSave, Room, SearchInput, SearchResult } from "./ports";
+import type { AsioGroup, Backend, CsvCheck, Course, Curriculum, GroupSave, Room, RoomSyncState, SearchInput, SearchResult } from "./ports";
 
 const room = (
   code: string,
@@ -11,9 +11,11 @@ const room = (
   aliases: string[],
   complexity: Room["complexity"],
   eventTypes: string[],
-): Room => ({ code, capacity, bookableForTeaching, aliases, complexity, eventTypes });
+  { restricted = false, active = true } = {},
+): Room => ({ code, capacity, bookableForTeaching, aliases, complexity, eventTypes, restricted, active });
 
-// PLACEHOLDER(#40): the DEMO rooms of supabase/seed.sql, not ASIO data.
+// PLACEHOLDER(#40): the DEMO rooms of supabase/seed.sql, not ASIO data. There every room is active
+// and unrestricted; here DEMO-303 is restricted and DEMO-401 inactive, to show both marks (#55).
 const DEMO_ROOMS: Room[] = [
   room("DEMO-101", 30, true, ["Demo auditoorium 101"], "google_form", ["loeng", "seminar"]),
   room("DEMO-102", 24, true, ["Demo arvutiklass"], "google_form", ["seminar", "töötuba"]),
@@ -23,8 +25,8 @@ const DEMO_ROOMS: Room[] = [
   room("DEMO-203", 16, false, ["Demo projektiruum"], "institute_permission", ["koosolek", "töötuba"]),
   room("DEMO-301", 200, false, ["Demo aula", "Demo konverentsisaal"], "university_permission", ["loeng", "koosolek"]),
   room("DEMO-302", 12, false, ["Demo stuudio"], "contact_owner", ["töötuba"]),
-  room("DEMO-303", 60, false, ["Demo raamatukogu saal"], "contact_owner", ["seminar", "koosolek"]),
-  room("DEMO-401", 20, false, ["Demo kohvik"], "other", ["koosolek"]),
+  room("DEMO-303", 60, false, ["Demo raamatukogu saal"], "contact_owner", ["seminar", "koosolek"], { restricted: true }),
+  room("DEMO-401", 20, false, ["Demo kohvik"], "other", ["koosolek"], { active: false }),
 ];
 
 /** The groups of one curriculum, one per study year, as the ASIO page lists them; course codes run per year (101, 201). */
@@ -137,7 +139,10 @@ function madeUpResult(input: SearchInput): SearchResult {
           conflicts: [{ start: later(range.start, 15), end: later(end, 15) }],
         }]
       : [],
-    warnings: range.start >= NEXT_SEMESTER ? ["next_semester"] : [],
+    // The search's rule (#20, #83): any range of any period that ends after the warning date.
+    warnings: input.timeWindows.some((p) => p.days.some((d) => d.ranges.some((r) => r.end > NEXT_SEMESTER)))
+      ? ["next_semester"]
+      : [],
   };
 }
 
@@ -160,14 +165,29 @@ function savedGroups<T, G extends { id: string; name: string }>(make: (id: strin
   };
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** Stand-ins for the backend until its adapters exist. Each call starts with an empty store. */
+
 export function createStubBackend(): Backend {
   // PLACEHOLDER(#23): searches live in memory; the first status check says "running", the next one "done".
   const searches = new Map<string, { input: SearchInput; checks: number }>();
+  // PLACEHOLDER(#94): a made-up last sync; a refresh is allowed once per 24 hours, as in #54.
+  let syncState: RoomSyncState = { lastSyncedAt: "2026-11-30T06:00:00Z", nextRefreshAt: null };
 
   return {
     semester: { nextStart: async () => NEXT_SEMESTER },
     rooms: { list: async () => structuredClone(DEMO_ROOMS) },
+    roomSync: {
+      state: async () => ({ ...syncState }),
+      async refresh() {
+        const now = Date.now();
+        const at = toUtcInstant(now);
+        if (syncState.nextRefreshAt !== null && syncState.nextRefreshAt > at) return { refreshed: false, ...syncState };
+        syncState = { lastSyncedAt: at, nextRefreshAt: toUtcInstant(now + DAY_MS) };
+        return { refreshed: true, ...syncState };
+      },
+    },
     // PLACEHOLDER(#19): room groups live in memory and are gone after a reload.
     roomGroups: savedGroups((id, name, roomCodes: string[]) => ({ id, name, roomCodes })),
     eventTypes: {

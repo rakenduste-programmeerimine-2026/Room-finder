@@ -15,7 +15,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await actAsAdmin(db);
-  await db.exec("update public.room_sync_state set last_synced_at = null, last_attempt_at = null");
+  await db.exec("update public.room_sync_state set last_synced_at = null, last_attempt_at = null, semester_safe_until = null");
   await db.exec("delete from public.rooms");
   await actAsService(db);
 });
@@ -92,7 +92,7 @@ describe("claim_room_sync_attempt", () => {
 type Plan = {
   release?: string[];
   deactivate?: { code: string; clearAsioId: boolean }[];
-  upserts?: { code: string; asioId: string; capacity: number | null; restricted: boolean }[];
+  upserts?: { code: string; asioId: string; capacity: number | null; restricted: boolean; asioClass?: string | null }[];
 };
 const SYNCED_AT = "2026-11-29T10:00:00Z";
 
@@ -111,6 +111,13 @@ async function syncedRooms() {
     restricted: boolean;
     active: boolean;
   }>("select code, asio_id, capacity, restricted, active from public.rooms order by code");
+  return rows;
+}
+
+async function classes() {
+  const { rows } = await db.query<{ code: string; asio_class: string | null }>(
+    "select code, asio_class from public.rooms order by code",
+  );
   return rows;
 }
 
@@ -195,6 +202,36 @@ describe("apply_room_sync", () => {
     ]);
   });
 
+  it("stores each room's ASIO class, null included (#69)", async () => {
+    await apply({ upserts: [{ ...up("A-1", "1"), asioClass: "AUD21-25" }, { ...up("B-1", "2"), asioClass: null }] });
+    await apply({ upserts: [{ ...up("A-1", "1"), asioClass: "ÜLD" }] });
+    expect(await classes()).toEqual([
+      { code: "A-1", asio_class: "ÜLD" },
+      { code: "B-1", asio_class: null },
+    ]);
+  });
+
+  it("keeps the stored class when an upsert has no asioClass, and clears it on null (#69)", async () => {
+    await apply({ upserts: [{ ...up("A-1", "1"), asioClass: "SPE" }, { ...up("B-1", "2"), asioClass: "RAK" }] });
+    await apply({ upserts: [up("A-1", "1", 40), { ...up("B-1", "2"), asioClass: null }, up("C-1", "3")] });
+    expect(await classes()).toEqual([
+      { code: "A-1", asio_class: "SPE" },
+      { code: "B-1", asio_class: null },
+      { code: "C-1", asio_class: null },
+    ]);
+  });
+
+  it("leaves the class of rooms the plan does not name alone (#69)", async () => {
+    await actAsAdmin(db);
+    await db.exec("insert into public.rooms (code, capacity, asio_class) values ('DEMO-101', 30, 'NOU')");
+    await actAsService(db);
+    await apply({ upserts: [{ ...up("A-1", "1"), asioClass: "ARV" }] });
+    expect(await classes()).toEqual([
+      { code: "A-1", asio_class: "ARV" },
+      { code: "DEMO-101", asio_class: "NOU" },
+    ]);
+  });
+
   it("rolls the whole sync back when a row cannot be written", async () => {
     await addRoom("A-1", "1");
     await expect(apply({ deactivate: [{ code: "A-1", clearAsioId: false }], upserts: [up("B-1", "1")] })).rejects.toThrow(
@@ -226,6 +263,10 @@ describe("apply_room_sync", () => {
     ["a code twice", { upserts: [up("A-1", "1"), up("A-1", "2")] }, "appears twice"],
     ["an ASIO id twice", { upserts: [up("A-1", "1"), up("B-1", "1")] }, "appears twice"],
     ["capacity 0", { upserts: [up("A-1", "1", 0)] }, "rooms_capacity_positive"],
+    ["a class that is not text", { upserts: [{ ...up("A-1", "1"), asioClass: 1 }] }, "invalid plan item"],
+    ["an empty class", { upserts: [{ ...up("A-1", "1"), asioClass: "" }] }, "_asio_class_format"],
+    ["a class with spaces around it", { upserts: [{ ...up("A-1", "1"), asioClass: " ARV" }] }, "_asio_class_format"],
+    ["a class of 33 characters", { upserts: [{ ...up("A-1", "1"), asioClass: "A".repeat(33) }] }, "_asio_class_format"],
   ])("rejects %s", async (_, plan, error) => {
     await expect(apply(plan)).rejects.toThrow(error);
   });

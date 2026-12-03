@@ -11,10 +11,13 @@ const room = (code: string, capacity: number, change: Partial<Room> = {}): Room 
   aliases: [`${code} nimi`],
   complexity: "google_form",
   eventTypes: [],
+  restricted: false,
+  active: true,
   ...change,
 });
 const CATALOG = new Map(
-  [room("DEMO-101", 30, { bookableForTeaching: true }), room("DEMO-103", 8), room("DEMO-301", 200), room("DEMO-1", 1)].map(
+  [room("DEMO-101", 30, { bookableForTeaching: true }), room("DEMO-103", 8), room("DEMO-301", 200), room("DEMO-1", 1),
+    room("DEMO-303", 60, { restricted: true }), room("DEMO-401", 20, { active: false })].map(
     (r) => [r.code, r],
   ),
 );
@@ -49,6 +52,15 @@ describe("RankedRoomList", () => {
   it("writes one place in the singular", () => {
     const { rows } = renderList(["DEMO-1"]);
     expect(rows()[0]).toHaveTextContent("1 koht");
+  });
+
+  it("marks usage restrictions and a room ASIO no longer lists, and neither on a plain room (#55)", () => {
+    const { rows } = renderList(["DEMO-303", "DEMO-401", "DEMO-103"]);
+    expect(within(rows()[0]).getByText("kehtivad kasutuspiirangud")).toBeInTheDocument();
+    expect(within(rows()[0]).queryByText("pole enam ASIOs")).not.toBeInTheDocument();
+    expect(within(rows()[1]).getByText("pole enam ASIOs")).toBeInTheDocument();
+    expect(within(rows()[1]).queryByText("kehtivad kasutuspiirangud")).not.toBeInTheDocument();
+    expect(within(rows()[2]).queryByText(/kasutuspiirangud|pole enam ASIOs/)).not.toBeInTheDocument();
   });
 
   it("says when a code is not in the catalogue", () => {

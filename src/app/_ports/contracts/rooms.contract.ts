@@ -15,6 +15,8 @@ export function roomsContract(make: () => Rooms): void {
         expect(room.code).toMatch(/^\S(.{0,30}\S)?$/);
         expect(room.capacity === null || (Number.isInteger(room.capacity) && room.capacity > 0)).toBe(true);
         expect(typeof room.bookableForTeaching).toBe("boolean");
+        expect(typeof room.restricted).toBe("boolean");
+        expect(typeof room.active).toBe("boolean");
         expect(COMPLEXITIES).toContain(room.complexity);
         for (const text of [...room.aliases, ...room.eventTypes]) {
           expect(text).toBe(text.trim());

@@ -48,10 +48,12 @@ export function EventFields({ value, onChange, eventTypes }: EventFieldsProps) {
 
       <div className="flex flex-col gap-2">
         <label htmlFor={`${id}-type`} className={label}>Ürituse tüüp</label>
-        {/* A free-text field with the browser's suggestions: typing a new type adds it (#25). */}
+        {/* A free-text field with the browser's suggestions: typing a new type adds it (#25). The placeholder
+            says so, as the ▼ of the suggestions makes it look like a pick-only list (#86). */}
         <input id={`${id}-type`} type="text" list={`${id}-types`} autoComplete="off" value={value.eventType}
-          className={field} aria-required="true" aria-invalid={issue("event_type_too_long")}
-          aria-describedby={`${id}-type-message`} onChange={(e) => set({ eventType: e.target.value })} />
+          placeholder="Vali või kirjuta uus tüüp" className={field} aria-required="true"
+          aria-invalid={issue("event_type_too_long")} aria-describedby={`${id}-type-message`}
+          onChange={(e) => set({ eventType: e.target.value })} />
         <datalist id={`${id}-types`}>
           {eventTypes.map((type) => <option key={type} value={type} />)}
         </datalist>

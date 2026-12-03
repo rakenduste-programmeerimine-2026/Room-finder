@@ -18,10 +18,28 @@ function fakeClient(options: { session?: boolean; rooms?: unknown[]; popularity?
 
 describe("Rooms adapter", () => {
   it("maps every room to the UI's terms", async () => {
-    const row = { code: "DEMO-101", capacity: 30, bookable_for_teaching: true, aliases: ["Demo 101"], complexity: "google_form", event_types: ["loeng"] };
+    const row = {
+      code: "DEMO-101",
+      capacity: 30,
+      bookable_for_teaching: true,
+      aliases: ["Demo 101"],
+      complexity: "google_form",
+      event_types: ["loeng"],
+      restricted: true,
+      active: false,
+    };
     const { client } = fakeClient({ session: true, rooms: [row] });
     expect(await createRoomsAdapter(client).list()).toEqual([
-      { code: "DEMO-101", capacity: 30, bookableForTeaching: true, aliases: ["Demo 101"], complexity: "google_form", eventTypes: ["loeng"] },
+      {
+        code: "DEMO-101",
+        capacity: 30,
+        bookableForTeaching: true,
+        aliases: ["Demo 101"],
+        complexity: "google_form",
+        eventTypes: ["loeng"],
+        restricted: true,
+        active: false,
+      },
     ]);
   });
 

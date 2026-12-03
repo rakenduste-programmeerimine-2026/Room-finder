@@ -124,18 +124,25 @@ export function buildTimeWindows(days: DraftDay[], durationMinutes: number): Bui
   return { ok: true, windows };
 }
 
+/** Whether a range ends after `warnFrom`; only a range whose end is after its start counts. */
+function endsAfter(date: LocalDate, range: DraftRange, warnFrom: UtcInstant): boolean {
+  if (range.start === "24:00") return false;
+  const start = tallinnToUtc(date, range.start);
+  const end = tallinnToUtc(date, range.end);
+  return start.ok && end.ok && start.instant < end.instant && end.instant > warnFrom;
+}
+
 /**
- * The input's dates that are in the next semester: the local day starts at or
- * after `semesterStart`, the UTC instant the semester begins. Sorted, without
- * repeats.
+ * The input's dates that get the next-semester warning: one of the date's
+ * ranges ends after `warnFrom`, the UTC instant from which requested times are
+ * warned about (`Semester.nextStart()`), as the search decides (#20: "Range
+ * ends after cut-off"). The event's duration does not matter, so a date is
+ * warned as soon as it is added (#83 Decisions). Sorted, without repeats.
  */
-export function datesInNextSemester(days: DraftDay[], semesterStart: UtcInstant): LocalDate[] {
-  if (!UTC_INSTANT.test(semesterStart)) throw new RangeError(`Not a UTC instant: ${semesterStart}`);
+export function datesInNextSemester(days: DraftDay[], warnFrom: UtcInstant): LocalDate[] {
+  if (!UTC_INSTANT.test(warnFrom)) throw new RangeError(`Not a UTC instant: ${warnFrom}`);
   const dates = days
-    .map((day) => day.date)
-    .filter((date) => {
-      const bounds = tallinnDay(date);
-      return bounds !== null && bounds.start >= semesterStart;
-    });
+    .filter((day) => day.ranges.some((range) => endsAfter(day.date, range, warnFrom)))
+    .map((day) => day.date);
   return [...new Set(dates)].sort();
 }

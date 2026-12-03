@@ -82,11 +82,19 @@ describe("event_type_popularity()", () => {
     expect(await types(USER_C)).not.toContain("loeng");
   });
 
-  it("shows a type to everyone once a second owner uses it", async () => {
+  it("does not share a type a second owner uses until an admin approves it (#87)", async () => {
     await actAsAdmin(db);
     await addSearches(USER_B, ["loeng"]);
-    for (const user of [USER_A, USER_B, USER_C]) {
-      expect(await rows(user)).toContainEqual(["loeng", 2]);
+    expect((await rows(USER_C)).map(([type]) => type)).not.toContain("loeng");
+    await actAsAdmin(db);
+    await db.exec("update public.room_sync_state set approved_event_types = '{loeng}' where id");
+    try {
+      for (const user of [USER_A, USER_B, USER_C]) {
+        expect(await rows(user)).toContainEqual(["loeng", 2]);
+      }
+    } finally {
+      await actAsAdmin(db);
+      await db.exec("update public.room_sync_state set approved_event_types = '{}' where id");
     }
   });
 

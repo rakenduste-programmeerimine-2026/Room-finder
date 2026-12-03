@@ -25,7 +25,7 @@ function renderEditor({ group = null as RoomGroup | null, groups = [] as RoomGro
   render(
     <BackendContext value={backend}>
       <RoomGroupEditor catalog={catalog} group={group} groups={groups} attendees={attendees} onSaved={onSaved}
-        onCancel={onCancel} />
+        onCancel={onCancel} onRoomsRefreshed={() => {}} />
     </BackendContext>,
   );
   return { onSaved, onCancel, user: userEvent.setup() };
@@ -40,7 +40,7 @@ describe("RoomGroupEditor", () => {
     renderEditor();
 
     expect(screen.getByRole("heading", { level: 1, name: "Uus ruumigrupp" })).toHaveFocus();
-    expect(results().getAllByRole("listitem")).toHaveLength(10);
+    expect(results().getAllByRole("listitem")).toHaveLength(9); // DEMO-401 is no longer in ASIO
     expect(screen.queryByRole("button", { name: "Salvesta uue nimega" })).not.toBeInTheDocument();
   });
 
@@ -53,7 +53,7 @@ describe("RoomGroupEditor", () => {
     await user.type(screen.getByLabelText("Mahutavus vähemalt"), "60");
     await user.click(screen.getByLabelText("Ainult õppetööks broneeritavad"));
     expect(results().getAllByRole("listitem")).toHaveLength(1); // DEMO-201: 120 places, teaching
-    expect(screen.getByRole("status")).toHaveTextContent("Leitud ruume: 1");
+    expect(screen.getByText("Leitud ruume: 1")).toBeInTheDocument();
 
     await user.selectOptions(screen.getByLabelText("Keerukusklass"), "Google Form");
     expect(results().queryAllByRole("listitem")).toHaveLength(0);
@@ -185,10 +185,10 @@ describe("RoomGroupEditor", () => {
   });
 
   it.each<[string, number, boolean]>([
-    ["", 10, false],
-    ["0", 10, false],
+    ["", 9, false],
+    ["0", 9, false],
     ["121", 1, false],
-    ["kakskümmend", 10, true],
+    ["kakskümmend", 9, true],
   ])("with capacity %j lists %i rooms (invalid: %s)", async (text, rooms, invalid) => {
     const { user } = renderEditor();
     if (text) await user.type(screen.getByLabelText("Mahutavus vähemalt"), text);
@@ -211,6 +211,16 @@ describe("RoomGroupEditor", () => {
 
     expect(onSaved).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith("Gruppi ei salvestatud: Nimi võib olla kuni 100 märki.");
+  });
+
+  it("marks a restricted room, and a saved room ASIO no longer lists, which is not offered again (#55)", () => {
+    const group = { id: "g1", name: "Vana", roomCodes: ["DEMO-401", "DEMO-303"] };
+    renderEditor({ group, groups: [group] });
+
+    expect(results().queryByText("DEMO-401")).not.toBeInTheDocument();
+    expect(within(results().getByText("DEMO-303").closest("li")!).getByText("kehtivad kasutuspiirangud")).toBeInTheDocument();
+    const saved = within(screen.getByRole("list", { name: "Grupi ruumid" }));
+    expect(within(saved.getByText("DEMO-401").closest("li")!).getByText("pole enam ASIOs")).toBeInTheDocument();
   });
 
   it("marks rooms too small for the attendees", () => {

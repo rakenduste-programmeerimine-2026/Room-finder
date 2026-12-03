@@ -1,10 +1,12 @@
 /** A room catalogue in memory: the stand-in until #53 and #57 exist, and the contract's reference. */
 import type { Complexity } from "@/lib/matching/types";
+import { DEFAULT_CLASS_RULES, type ClassRule } from "./classes";
 import type { SyncedRoom } from "./plan";
 import type { RoomCatalogueStore } from "./sync";
 
 export function createMemoryRoomStore(
   rooms: SyncedRoom[] = [],
+  rules: Record<string, ClassRule> = DEFAULT_CLASS_RULES,
 ): RoomCatalogueStore & { rows(): SyncedRoom[]; complexityOf(code: string): Complexity | undefined } {
   const byCode = new Map(rooms.map((room) => [room.code, { ...room }]));
   /** The curated column the sync may now set from the room's class (#68); absent: never set. */
@@ -13,6 +15,7 @@ export function createMemoryRoomStore(
   let lastAttemptAt: string | null = null;
   return {
     complexityOf: (code) => complexity.get(code),
+    classRules: async () => ({ ...rules }),
     rows: () => [...byCode.values()].map((room) => ({ ...room })).sort((a, b) => a.code.localeCompare(b.code)),
     syncedRooms: async () => [...byCode.values()].map((room) => ({ ...room })),
     async apply(plan, syncedAt) {

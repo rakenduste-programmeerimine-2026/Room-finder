@@ -19,6 +19,8 @@ const aula: Room = {
   aliases: ["Demo aula", "Demo konverentsisaal"],
   complexity: "university_permission",
   eventTypes: [],
+  restricted: true,
+  active: true,
 };
 const sent: SentSearch = {
   input: {
@@ -74,7 +76,7 @@ describe("SearchResultView", () => {
     expect(bestCard()).toHaveTextContent("14:00 – 15:30");
     expect(bestCard()).toHaveTextContent("Tallinna aja järgi · UTC 12:00 – 13:30");
     expect(bestCard()).toHaveTextContent("DEMO-301 · Demo aula · Demo konverentsisaal");
-    expect(bestCard()).toHaveTextContent("200 kohtaÜlikooli luba");
+    expect(bestCard()).toHaveTextContent("200 kohtaÜlikooli lubakehtivad kasutuspiirangud");
     expect(bestCard()).toHaveTextContent("sinu 2. eelistus");
     expect(bestCard()).toHaveTextContent("Skoor 0,92");
     expect(bestCard()).toHaveTextContent(

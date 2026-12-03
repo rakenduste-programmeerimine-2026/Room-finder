@@ -46,6 +46,29 @@ export async function actAs(db: PGlite, userId: string): Promise<void> {
   await db.exec("set role authenticated");
 }
 
+/**
+ * Run as a user signed in with email (not anonymous), with the JWT's
+ * app_metadata as Supabase copies it from auth.users.raw_app_meta_data (#72).
+ */
+export async function actAsEmailUser(
+  db: PGlite,
+  userId: string,
+  appMetadata: Record<string, unknown> = {},
+  userMetadata: Record<string, unknown> = {},
+): Promise<void> {
+  await db.exec("reset role");
+  await db.query("select set_config('request.jwt.claims', $1, false)", [
+    JSON.stringify({
+      sub: userId,
+      role: "authenticated",
+      is_anonymous: false,
+      app_metadata: appMetadata,
+      user_metadata: userMetadata,
+    }),
+  ]);
+  await db.exec("set role authenticated");
+}
+
 /** Run as a visitor without any session (Supabase "anon" role). */
 export async function actAsAnon(db: PGlite): Promise<void> {
   await db.exec("reset role");

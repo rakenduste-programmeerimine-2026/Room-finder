@@ -39,12 +39,32 @@ export type Room = {
   complexity: Complexity;
   /** Event types the room suits. */
   eventTypes: string[];
+  /** ASIO lists the room with "*": usage restrictions apply (#53, #55). */
+  restricted: boolean;
+  /** False once ASIO no longer lists the room; it is kept for saved groups (#53, #55). */
+  active: boolean;
 };
 
 /** The room catalogue for points 1 and 1.1 (#25, #40). */
 export interface Rooms {
   /** Every room, in any order. */
   list(): Promise<Room[]>;
+}
+
+/** When the room list was read from ASIO (#54, #55). */
+export type RoomSyncState = {
+  /** The last read, or null if the list was never read. */
+  lastSyncedAt: UtcInstant | null;
+  /** From when a refresh is allowed again, or null if it is allowed now. */
+  nextRefreshAt: UtcInstant | null;
+};
+
+/** The room list's refresh, at most once per 24 hours for everyone together (#54, #55). */
+export interface RoomSync {
+  /** The sync state, or null while it cannot be read. */
+  state(): Promise<RoomSyncState | null>;
+  /** Reads the list from ASIO now if allowed; `refreshed` says whether it did. Rejects with a message to show. */
+  refresh(): Promise<RoomSyncState & { refreshed: boolean }>;
 }
 
 /** One of the user's saved room groups (`saved_groups` with kind `room`, data model 4.2). */
@@ -111,8 +131,9 @@ export interface Curricula {
   /**
    * ASIO's course search by code or name (#48 Decisions: "Typed course search"): at most 50
    * courses, each once, in ASIO's order; case does not matter. Fewer than 3 characters: none.
-   * Codes are in ASIO's form (e.g. "IFI6227.DT"), as the search matches them (#23). The UI should
-   * wait about 400 ms after typing and cancel the previous call (#48 Unconfirmed decisions).
+   * Codes are in ASIO's form (e.g. "IFI6227.DT"), as the search matches them (#23). At most 64
+   * characters after spaces are collapsed; the real adapter rejects more. The UI asks about 400 ms
+   * after typing stops and ignores answers to older texts (#79 Unconfirmed decisions).
    */
   searchCourses(query: string): Promise<Course[]>;
 }
@@ -213,6 +234,7 @@ export interface CsvFiles {
 export type Backend = {
   semester: Semester;
   rooms: Rooms;
+  roomSync: RoomSync;
   roomGroups: RoomGroups;
   eventTypes: EventTypes;
   searches: Searches;
