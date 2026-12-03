@@ -53,7 +53,7 @@ describe("Searches adapter: start", () => {
   it("saves the search in the data model's form and asks the server to run it", async () => {
     const { client, inserted } = fakeClient();
     const fetch = vi.fn(async () => new Response(JSON.stringify({ id: ID }), { status: 202 }));
-    expect(await createSearchesAdapter(client, { fetch }).start(input)).toBe(ID);
+    expect(await createSearchesAdapter(() => client, { fetch }).start(input)).toBe(ID);
     expect(inserted).toEqual([
       {
         name: null,
@@ -87,7 +87,7 @@ describe("Searches adapter: start", () => {
     const { client, inserted } = fakeClient(null, [fkError]);
     const fetch = vi.fn(async () => new Response("{}", { status: 202 }));
     const groups = { ...input, roomGroupId: "11111111-1111-4111-8111-111111111111", curriculumGroupId: "22222222-2222-4222-8222-222222222222" };
-    expect(await createSearchesAdapter(client, { fetch }).start(groups)).toBe(ID);
+    expect(await createSearchesAdapter(() => client, { fetch }).start(groups)).toBe(ID);
     expect(inserted.map((r) => [r.source_room_group_id, r.source_curriculum_group_id])).toEqual([
       ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"],
       [null, null],
@@ -96,33 +96,33 @@ describe("Searches adapter: start", () => {
 
   it("does not retry other database errors", async () => {
     const { client, inserted } = fakeClient(null, [{ code: "23514", message: "violates check constraint" }]);
-    await expect(createSearchesAdapter(client, { fetch: vi.fn() }).start(input)).rejects.toThrow("Otsingu salvestamine ebaõnnestus");
+    await expect(createSearchesAdapter(() => client, { fetch: vi.fn() }).start(input)).rejects.toThrow("Otsingu salvestamine ebaõnnestus");
     expect(inserted).toHaveLength(1);
   });
 
   it("saves no curricula as null (point 1.3 not used)", async () => {
     const { client, inserted } = fakeClient();
     const fetch = vi.fn(async () => new Response("{}", { status: 202 }));
-    await createSearchesAdapter(client, { fetch }).start({ ...input, curricula: null });
+    await createSearchesAdapter(() => client, { fetch }).start({ ...input, curricula: null });
     expect(inserted[0].curricula).toBeNull();
   });
 
   it("rejects with the server's Estonian message when it cannot run the search", async () => {
     const { client } = fakeClient();
     const fetch = vi.fn(async () => new Response(JSON.stringify({ error: "Otsing ei ole veel seadistatud. Proovi hiljem uuesti." }), { status: 503 }));
-    await expect(createSearchesAdapter(client, { fetch }).start(input)).rejects.toThrow("Otsing ei ole veel seadistatud.");
+    await expect(createSearchesAdapter(() => client, { fetch }).start(input)).rejects.toThrow("Otsing ei ole veel seadistatud.");
   });
 
   it("rejects with a general message when the server's answer is not JSON", async () => {
     const { client } = fakeClient();
     const fetch = vi.fn(async () => new Response("Bad gateway", { status: 502 }));
-    await expect(createSearchesAdapter(client, { fetch }).start(input)).rejects.toThrow("Otsingu käivitamine ebaõnnestus.");
+    await expect(createSearchesAdapter(() => client, { fetch }).start(input)).rejects.toThrow("Otsingu käivitamine ebaõnnestus.");
   });
 });
 
 describe("Searches adapter: status", () => {
   const at = Date.parse("2026-11-29T10:00:00Z");
-  const status = (row: Record<string, unknown> | null, now = at) => createSearchesAdapter(fakeClient(row).client, { now: () => now }).status(ID);
+  const status = (row: Record<string, unknown> | null, now = at) => createSearchesAdapter(() => fakeClient(row).client, { now: () => now }).status(ID);
 
   it("returns a done search's result in the UI's terms", async () => {
     const result = {

@@ -59,10 +59,15 @@ ruuminimekirja sünkroonimine (#54, veel liitmata; andmebaasi pool #53:
 `apply_room_sync()`); näidisruume see ei puuduta. Need lülitatakse hiljem
 eraldi migratsiooniga välja, kui päris sünk on pilves õnnestunud.
 
-Pärast #40 liitmist: kui `.env.local` on olemas, loeb rakendus ruume, ürituse
-tüüpe ja ruumigruppe päris Supabase'ist; ilma selleta jääb kõik näidisandmetele (stub'idele). Brauser
-saab anonüümse sessiooni (küpsisena), kui vorm ruumide nimekirja esimest korda
-loeb (#40).
+Kui `.env.local` on olemas, loeb rakendus ruume, ürituse tüüpe ja ruumigruppe
+päris Supabase'ist ning otsing (#23) käib päris serveri kaudu; ilma selleta jääb
+kõik näidisandmetele (stub'idele). Brauser saab anonüümse sessiooni (küpsisena),
+kui vorm ruumide nimekirja esimest korda loeb (#40).
+
+Päris otsing vajab serveri saladusi (allpool), kohalikku lahendajat
+([Pythoni lahendaja](#pythoni-lahendaja-or-tools)) ja **Eesti IP-aadressi**: ASIO
+vastab ainult Eestist. Vercelis (fra1) ebaõnnestub iga otsing ASIO juures, kuni
+#107 on tehtud.
 
 #### Serveri saladused (#57)
 
