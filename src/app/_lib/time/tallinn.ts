@@ -179,3 +179,10 @@ export const formatUtcTime = (instant: UtcInstant): string => instant.slice(11, 
 export function formatTallinnTime(instant: UtcInstant): string {
   return clock.format(Date.parse(instant));
 }
+
+const isoDate = new Intl.DateTimeFormat("en-CA", { timeZone: TALLINN, year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** The Tallinn calendar date of a UTC instant, as a date field holds it: "2027-02-01". */
+export function tallinnDateOf(instant: UtcInstant): LocalDate {
+  return isoDate.format(Date.parse(instant));
+}

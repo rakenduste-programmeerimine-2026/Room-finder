@@ -7,6 +7,7 @@ import {
   formatUtcTime,
   parseLocalDate,
   parseLocalTime,
+  tallinnDateOf,
   tallinnDay,
   tallinnToUtc,
   toUtcInstant,
@@ -204,5 +205,24 @@ describe("formatting for display", () => {
 
   it("refuses a date that does not exist", () => {
     expect(() => formatLocalDate("2026-02-30")).toThrow(RangeError);
+  });
+});
+
+describe("tallinnDateOf", () => {
+  it.each([
+    ["2027-01-14T22:00:00Z", "2027-01-15"], // winter midnight
+    ["2027-01-14T21:59:59Z", "2027-01-14"], // a second before it
+    ["2027-06-30T21:00:00Z", "2027-07-01"], // summer midnight
+    ["2027-03-27T22:00:00Z", "2027-03-28"], // the day of the spring change
+    ["2027-10-30T21:00:00Z", "2027-10-31"], // the day of the autumn change
+    ["2026-12-31T22:00:00Z", "2027-01-01"], // a new year
+  ])("%s → %s", (instant, date) => {
+    expect(tallinnDateOf(instant)).toBe(date);
+  });
+
+  it("is the inverse of a day's start", () => {
+    for (const date of ["2027-01-15", "2027-03-28", "2027-07-01", "2027-10-31"]) {
+      expect(tallinnDateOf(tallinnDay(date)!.start)).toBe(date);
+    }
   });
 });
