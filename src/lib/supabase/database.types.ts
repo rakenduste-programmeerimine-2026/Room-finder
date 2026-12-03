@@ -20,6 +20,7 @@ export type Database = {
           id: boolean
           last_attempt_at: string | null
           last_synced_at: string | null
+          semester_safe_until: string | null
           updated_at: string
         }
         Insert: {
@@ -27,6 +28,7 @@ export type Database = {
           id?: boolean
           last_attempt_at?: string | null
           last_synced_at?: string | null
+          semester_safe_until?: string | null
           updated_at?: string
         }
         Update: {
@@ -34,6 +36,7 @@ export type Database = {
           id?: boolean
           last_attempt_at?: string | null
           last_synced_at?: string | null
+          semester_safe_until?: string | null
           updated_at?: string
         }
         Relationships: []
@@ -42,6 +45,7 @@ export type Database = {
         Row: {
           active: boolean
           aliases: string[]
+          asio_class: string | null
           asio_id: string | null
           bookable_for_teaching: boolean
           capacity: number | null
@@ -55,6 +59,7 @@ export type Database = {
         Insert: {
           active?: boolean
           aliases?: string[]
+          asio_class?: string | null
           asio_id?: string | null
           bookable_for_teaching?: boolean
           capacity?: number | null
@@ -68,6 +73,7 @@ export type Database = {
         Update: {
           active?: boolean
           aliases?: string[]
+          asio_class?: string | null
           asio_id?: string | null
           bookable_for_teaching?: boolean
           capacity?: number | null
@@ -212,6 +218,7 @@ export type Database = {
         }[]
       }
       get_room_sync_state: { Args: never; Returns: Record<string, unknown> }
+      get_semester_safe_until: { Args: never; Returns: string }
       is_utc_instant: { Args: { value: Json }; Returns: boolean }
       is_valid_complexity_weights: { Args: { weights: Json }; Returns: boolean }
       is_valid_group_items: {
