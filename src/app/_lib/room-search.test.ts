@@ -11,6 +11,8 @@ const room = (code: string, aliases: string[], change: Partial<Room> = {}): Room
   eventTypes: [],
   restricted: false,
   active: true,
+  asioClass: null,
+  note: null,
   ...change,
 });
 

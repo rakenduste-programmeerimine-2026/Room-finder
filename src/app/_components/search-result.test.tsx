@@ -21,6 +21,8 @@ const aula: Room = {
   eventTypes: [],
   restricted: true,
   active: true,
+  asioClass: "AUDyle100",
+  note: "Konverentsikeskus. Broneerimine e-posti teel.",
 };
 const sent: SentSearch = {
   input: {
@@ -76,7 +78,7 @@ describe("SearchResultView", () => {
     expect(bestCard()).toHaveTextContent("14:00 – 15:30");
     expect(bestCard()).toHaveTextContent("Tallinna aja järgi · UTC 12:00 – 13:30");
     expect(bestCard()).toHaveTextContent("DEMO-301 · Demo aula · Demo konverentsisaal");
-    expect(bestCard()).toHaveTextContent("200 kohtaÜlikooli lubakehtivad kasutuspiirangud");
+    expect(bestCard()).toHaveTextContent("200 kohtaÜlikooli lubaauditoorium üle 100 kohakehtivad kasutuspiirangud");
     expect(bestCard()).toHaveTextContent("sinu 2. eelistus");
     expect(bestCard()).toHaveTextContent("Skoor 0,92");
     expect(bestCard()).toHaveTextContent(
@@ -178,6 +180,32 @@ describe("SearchResultView", () => {
     expect(screen.getByRole("region", { name: "Kellele see aeg ei sobi" })).toHaveTextContent(
       "1. Informaatika (IFIFB-1) – sobib",
     );
+  });
+
+  it("tells to ask first for a restricted room, with ASIO's note, and whom to ask (#71)", () => {
+    renderResult();
+    expect(
+      within(bestCard()).getByText(
+        "Ruumil kehtivad kasutuspiirangud: enne broneerimist küsi, kas aeg sobib. Konverentsikeskus. Broneerimine e-posti teel.",
+      ),
+    ).toBeInTheDocument();
+    const details = within(bestCard()).getByText("Kellelt ruumi küsida").closest("details");
+    expect(details).not.toHaveAttribute("open");
+    expect(within(bestCard()).getByText("Õppetöö: instituudi õppenõustaja.")).toBeInTheDocument();
+    expect(within(bestCard()).getByText(/^Kirjelda üritust täpselt/)).toBeInTheDocument();
+  });
+
+  it("gives only the advice for a restricted room without a note, as the real app until #100", () => {
+    renderResult(empty, {}, { rooms: [{ ...aula, note: null }] });
+    expect(
+      within(bestCard()).getByText("Ruumil kehtivad kasutuspiirangud: enne broneerimist küsi, kas aeg sobib."),
+    ).toBeInTheDocument();
+  });
+
+  it("gives no advice line for an unrestricted room, but still whom to ask", () => {
+    renderResult(empty, {}, { rooms: [{ ...aula, restricted: false }] });
+    expect(bestCard()).not.toHaveTextContent("Ruumil kehtivad kasutuspiirangud");
+    expect(within(bestCard()).getByText("Kellelt ruumi küsida")).toBeInTheDocument();
   });
 
   it("says when the best time and room were checked again in ASIO, in Tallinn time (#50)", () => {

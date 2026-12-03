@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { toast } from "react-toastify";
 import { BOOKING_HINTS } from "@/app/_lib/complexity";
+import { BOOKING_ROUTES, RESTRICTED_HINT, STUDENT_UNION_RULES } from "@/app/_lib/room-facts";
 import { curriculumName, rankOutcomes } from "@/app/_lib/curricula";
 import { count, decimal } from "@/app/_lib/format";
 import type { SummaryRow } from "@/app/_lib/search-summary";
@@ -108,9 +109,20 @@ export function SearchResultView({ sent, best, result, onEdit, onNew }: SearchRe
               </div>
             </div>
             {room && (
-              <p className="bg-layer px-3 py-2 text-sm">
-                Broneerimine: {BOOKING_HINTS[room.complexity]} Rakendus ise ruumi ei broneeri.
-              </p>
+              <div className="flex flex-col gap-2 bg-layer px-3 py-2 text-sm">
+                <p>Broneerimine: {BOOKING_HINTS[room.complexity]} Rakendus ise ruumi ei broneeri.</p>
+                {room.restricted && <p className="font-semibold">{[RESTRICTED_HINT, room.note].filter(Boolean).join(" ")}</p>}
+                <details>
+                  <summary className="cursor-pointer text-interactive">Kellelt ruumi küsida</summary>
+                  <ul className="list-disc pl-5 pt-1">
+                    {BOOKING_ROUTES.map((route) => <li key={route}>{route}</li>)}
+                  </ul>
+                  <p className="pt-2">Üliõpilasesinduse üksustele:</p>
+                  <ul className="list-disc pl-5">
+                    {STUDENT_UNION_RULES.map((rule) => <li key={rule}>{rule}</li>)}
+                  </ul>
+                </details>
+              </div>
             )}
             <p className="text-xs text-ink-muted">
               {result.checkedAt && `Valitud ruum ja aeg kontrolliti ASIOs üle kell ${formatTallinnTime(result.checkedAt)}. `}

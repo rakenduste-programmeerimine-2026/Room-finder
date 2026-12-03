@@ -43,6 +43,10 @@ export type Room = {
   restricted: boolean;
   /** False once ASIO no longer lists the room; it is kept for saved groups (#53, #55). */
   active: boolean;
+  /** ASIO's room class ("Ressursi klass", e.g. "ARV"), or null when not known (#69, #71). */
+  asioClass: string | null;
+  /** ASIO's note on the room, such as who manages it and how to ask for it, or null (#100, #71). */
+  note: string | null;
 };
 
 /** The room catalogue for points 1 and 1.1 (#25, #40). */

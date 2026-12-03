@@ -39,6 +39,8 @@ describe("Rooms adapter", () => {
         eventTypes: ["loeng"],
         restricted: true,
         active: false,
+        asioClass: null, // PLACEHOLDER(#69)
+        note: null, // PLACEHOLDER(#100)
       },
     ]);
   });
