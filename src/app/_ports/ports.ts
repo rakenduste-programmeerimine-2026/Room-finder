@@ -135,8 +135,9 @@ export interface Curricula {
   /**
    * ASIO's course search by code or name (#48 Decisions: "Typed course search"): at most 50
    * courses, each once, in ASIO's order; case does not matter. Fewer than 3 characters: none.
-   * Codes are in ASIO's form (e.g. "IFI6227.DT"), as the search matches them (#23). The UI should
-   * wait about 400 ms after typing and cancel the previous call (#48 Unconfirmed decisions).
+   * Codes are in ASIO's form (e.g. "IFI6227.DT"), as the search matches them (#23). At most 64
+   * characters after spaces are collapsed; the real adapter rejects more. The UI asks about 400 ms
+   * after typing stops and ignores answers to older texts (#79 Unconfirmed decisions).
    */
   searchCourses(query: string): Promise<Course[]>;
 }
@@ -190,7 +191,18 @@ export type SearchResult = {
   /** The search's curricula, or one of their courses, whose classes overlap the best time. */
   unsuitableGroups: { curriculum: Curriculum; course?: Course; conflicts: Interval[] }[];
   warnings: "next_semester"[];
+  /** When the best time and room were checked again in ASIO; null when nothing fits or it is not known. */
+  checkedAt: UtcInstant | null;
 };
+
+/** ASIO page loads a search may take: `min` and `max` before the budget caps them, so `max` may exceed `budget`. */
+export type FetchEstimate = { min: number; max: number; budget: number };
+
+/** What a search may ask of ASIO, to show and check before it is sent (#21 Decisions, #23, #50). */
+export interface SearchLimits {
+  /** For this many curricula (ASIO groups) and rooms in these candidate times. Synchronous: no request. */
+  fetches(input: { curricula: number; rooms: number; windows: TimeWindows }): FetchEstimate;
+}
 
 /** Where a search is (`searches.status`, `result` and `error`, data model 4.3). */
 export type SearchStatus =
@@ -230,6 +242,7 @@ export type Backend = {
   roomGroups: RoomGroups;
   eventTypes: EventTypes;
   searches: Searches;
+  searchLimits: SearchLimits;
   curricula: Curricula;
   curriculumGroups: CurriculumGroups;
   csvFiles: CsvFiles;

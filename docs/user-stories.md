@@ -97,7 +97,8 @@ As an organiser, I want a warning when my days are in the next semester, so that
 
 Acceptance criteria:
 - Given the warning starts on local date S (usually the next semester's first day not yet safe; an admin may set another day, #20), when I add the local date S − 1, then no warning is shown.
-- Given the same, when I add S (its UTC start is S 00:00 Europe/Tallinn), then a warning toast appears and a banner stays in the time section.
+- Given the same, when I add S (its UTC start is S 00:00 Europe/Tallinn), then a warning toast appears and a banner says "Hoiatus alates: S" in the time section, even while the day's range is too short for the event (#83).
+- Given a range on S − 1 that ends at 24:00, then no warning is shown, as the range ends exactly at S's midnight and not after it (#20: "Range ends after cut-off").
 
 ### US-008: Upload a CSV file
 
@@ -120,7 +121,7 @@ Acceptance criteria:
 
 ### US-009: Choose, rank and save curricula and courses
 
-Automaton: search journey, Composing → CurriculumGroupEditor → Composing, and CurriculumGroupEditor → CurriculumGroupEditor
+Automaton: search journey, Composing → CurriculumGroupEditor → Composing, and CurriculumGroupEditor → CurriculumGroupEditor; [course search](automata/course-search.md)
 Source: [REQUIREMENT #32] "Kasutaja saab valida kas varem kokkupandud gruppide seast, valida grupi ja tagantjärele muuta seda ning uue nimega salvestada ja eelisjärjekorra õppekavade vahel koostada."
 
 As an organiser, I want to pick curricula and optionally courses whose classes the event must avoid, and rank them, so that the most important students can attend.
@@ -133,6 +134,9 @@ Acceptance criteria:
 - Given 1 or 200 curricula and a valid name, when I save, then it is saved; given 0 curricula, or a name that is invalid or taken, then I stay in the editor with an error toast and my changes.
 - Given the save request fails, when I save, then I stay in the editor with an error toast and my changes.
 - Given unsaved changes, when I cancel, then the saved group is unchanged.
+- Given a chosen curriculum, when I type at least 3 characters of a course code or name in "Otsi ainet koodi või nime järgi" and stop for 400 ms, then up to 50 courses from ASIO are listed, and "Lisa" adds one at the end of that curriculum's courses (#79, #48).
+- Given fewer than 3 or more than 64 characters, then nothing is asked; given an answer to an older text, then it is ignored; given the search fails, then an error toast shows the backend's message (#79).
+- Given a chosen course, when I press its ×, then it is removed; with no course left, the whole curriculum counts (#79).
 - Given a curriculum with no courses chosen, when the search is sent, then the whole curriculum counts.
 - Given no curricula, when I search, then the search runs (1.3 is optional).
 
@@ -149,6 +153,8 @@ Acceptance criteria:
 - Given a CSV still being checked, then the button is disabled.
 - Given rooms, at least one valid range, an event type and a duration, with or without curricula and CSV, when I press the button, then the loading screen appears.
 - Given I press the button twice quickly, then one search is sent.
+- Given rooms and times, then the summary shows "ASIO päringud: vähemalt X, kuni Y, eelarve 150" from the backend's estimate; given Y over 150, then it adds "otsing võib eelarve ületada ja katkeda"; given X over 150, then the button is disabled (#50, #21).
+- Given 20 curricula, then the search can be sent; given 21, then the button is disabled and "Vali kuni 20 õppekava (1.3)" is listed (#50).
 - Given the request fails, then I stay on the form with my inputs and an error toast.
 
 ### US-011: Wait for the result
@@ -161,8 +167,9 @@ As an organiser, I want to see that the search is running, so that I know the ap
 Acceptance criteria:
 - Given a pending or running search, when I wait, then the loading screen shows progress and "Katkesta ootamine": "Salvestan otsingu" while the search is sent, "Ootan järjekorras" while it is `pending`, "Kogun ASIOst andmeid … ja arvutan parima aja ja ruumi" while it is `running`.
 - Given a status check that gets no answer, then the next check follows 2 s later.
-- Given a failed search, when the status arrives, then I return to the form with my inputs and an error toast.
-- Given no answer after 2 minutes, then I return to the form with my inputs and an error toast (UI-3, working assumption).
+- Given a waiting search, then the loading screen shows the time since I pressed "Leia aeg ja ruum" (#58).
+- Given a failed search, when the status arrives, then I return to the form with my inputs and an error toast with the backend's text, or a general one if it gives none (#58).
+- Given a search still running after 300 s, then the backend reports it failed (#23); given no answer at all after 5.5 minutes, then I return to the form with my inputs and an error toast (UI-3, #58).
 - Given I press "Katkesta ootamine", then I return to the form with my inputs.
 
 ### US-012: See the best time and room
@@ -178,6 +185,7 @@ Acceptance criteria:
 - Given a best room that is restricted, then the card says "Ruumil kehtivad kasutuspiirangud: enne broneerimist küsi, kas aeg sobib.", followed by ASIO's note on the room when known (#71, #100).
 - Given any best room, then a closed "Kellelt ruumi küsida" lists the ASIO manual's booking routes and the student union's rules (#71).
 - Given a room with an ASIO class or a code whose prefix names a seen building (A Astra, M Mare, N Nova), then its tags name the class in words and the building, in the editor, on the form and in the result (#71).
+- Given a result checked again in ASIO at 2026-11-25T19:42:00Z, then the card says "Valitud ruum ja aeg kontrolliti ASIOs üle kell 21:42. Ülejäänud andmed on kuni 2 tundi vanad."; without the check time, only "ASIO andmed on kuni 2 tundi vanad." (#50, #96).
 - Given unsuitable groups, when the result is shown, then they are listed in the order of the search's curricula (matched against `searches.curricula`), each with its overlapping class times in local time.
 - Given a result, when I press "Muuda sisendeid", then the form opens with the same inputs; when I press "Uus otsing", then it opens empty.
 

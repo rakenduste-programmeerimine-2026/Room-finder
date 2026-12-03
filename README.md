@@ -94,13 +94,38 @@ see on välisseadistus, mitte repo osa:
 | Muutuja | Keskkonnad | Väärtus |
 |---|---|---|
 | `SUPABASE_SECRET_KEY` | Preview, Production | Hostitud projekti secret key (Supabase → Project Settings → API Keys) |
-| `SOLVER_URL` | Preview, Production | Sama deploy'i `/api/solve` (#45) |
-| `SOLVER_SECRET` | Preview, Production | Juhuslik pikk saladus, sama mõlemal poolel (#45) |
+| `SOLVER_SECRET` (#45) | Preview, Production | Juhuslik pikk saladus (vt [Deploy](#deploy)) |
+| `SOLVER_URL` (#45) | – | Vercelis pole vaja: vaikimisi sama deploy'i `https://$VERCEL_URL/api/solve` |
 
-Preview-deploy'del on Deployment Protection sees, nii et otsing saab
-`/api/solve`-i kutsuda ainult möödaviiguga: Settings → Deployment Protection →
-Protection Bypass for Automation (kuidas backend seda kasutab, otsustatakse
-#45-s; kinnitamata).
+Deployment Protectioni läbib otsing päisega `x-vercel-protection-bypass`, kui
+Vercel annab muutuja `VERCEL_AUTOMATION_BYPASS_SECRET` (vt [Deploy](#deploy)).
+
+#### Administraatorid (#72)
+
+Kõik kasutavad rakendust anonüümselt; ainult adminid logivad `/admin/login`
+lehel sisse e-posti ja parooliga. Admin on kasutaja, kelle
+`auth.users.raw_app_meta_data` sisaldab `"role": "admin"` (`public.is_admin()`,
+`docs/data-model.md` 4.8). Seda saab seada ainult service role, mitte kasutaja ise.
+
+Admini lisamine (pilves dashboard'is, lokaalselt Studios `http://127.0.0.1:54323`):
+
+1. Authentication → Sign In / Providers: **Email** peab olema sees. "Allow new
+   users to sign up" jääb sisse, sest anonüümne sisselogimine vajab seda.
+2. Authentication → Users → Add user → Create new user: e-post ja parool,
+   **Auto Confirm User** sees. E-kirju ei saadeta, SMTP-d pole vaja.
+3. SQL Editor:
+
+   ```sql
+   update auth.users
+   set raw_app_meta_data = raw_app_meta_data || '{"role":"admin"}'
+   where email = '<admini e-post>';
+   ```
+
+4. Admin logib sisse (või uuesti sisse), sest roll jõuab JWT-sse sisselogimisel.
+   Rolli äravõtmine (`raw_app_meta_data - 'role'`) mõjub hiljemalt tunni pärast,
+   kui token uueneb.
+
+Paroole ega e-posti aadresse ei panda repo'sse.
 
 #### Uus migratsioon
 
@@ -155,6 +180,63 @@ eraldi HTTP-serverina (`SOLVER_URL=http://127.0.0.1:8765`):
 ```bash
 SOLVER_SECRET=local-only .venv/Scripts/python -c "import sys; sys.path.insert(0, 'api'); from http.server import HTTPServer; import solve; HTTPServer(('127.0.0.1', 8765), solve.handler).serve_forever()"
 ```
+
+## Deploy
+
+Vercel'i deploy'd teeb GitHub Actions Vercel CLI-ga
+([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)). Vercel'i
+projektil Git-ühendust pole (`vercel.json`: `git.deploymentEnabled: false`).
+Mõlemad keskkonnad kasutavad hostitud Supabase'i projekti.
+
+- **Preview:** iga PR `main`-i (sellest repost, mitte fork'ist) ehitatakse ja
+  deploy'takse. URL on PR-is "Deployments" all (keskkond *Preview*). Preview'd
+  on Vercel'i Deployment Protectioni taga.
+- **Production:** iga push `main`-i deploy'takse pärast seda, kui CI on sama
+  commit'i peal läbinud, aadressile https://room-finder-orpin.vercel.app.
+  Merge `main`-i on seega deploy.
+
+Build ehitab ka Pythoni lahendaja (`api/solve.py`) Vercel'i funktsiooniks
+`.python-version`-i ja `requirements.txt`-i järgi; selleks on vaja Pythonit ja `uv`-d.
+
+**GitHubi secret'id** (Settings → Secrets and variables → Actions):
+`VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`.
+
+**Vercel'i env-muutujad** (Production ja Preview):
+
+| Muutuja | Tüüp |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Config |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Config |
+| `SUPABASE_SECRET_KEY` | Secret |
+| `SOLVER_SECRET` | Secret (#45) |
+
+`NEXT_PUBLIC_`-muutujad pannakse build'i sisse, seega nende muutmine vajab uut
+deploy'd. Serveri saladuste kohta vt [Serveri saladused](#serveri-saladused-57).
+
+**Lahendaja Vercelis (#45).** Kõik funktsioonid jooksevad regioonis `fra1`
+(Supabase on Frankfurdis); `api/solve.py` ja otsingu route'i `maxDuration` on 300 s
+(Hobby maksimum; route'il seatud koodis). Otsing kutsub sama deploy'i `/api/solve`-i:
+
+- `SOLVER_URL` pole Vercelis vaja: kui see puudub, on aadress
+  `https://$VERCEL_URL/api/solve` (sama deploy, sama versioon). Kohalikult tuleb
+  `SOLVER_URL` anda nagu varem.
+- `SOLVER_SECRET` peab olema sama Node'i ja Pythoni poolel; lahendaja keeldub
+  ilma selleta (401). Ainult serveris, mitte kunagi `NEXT_PUBLIC_`-nimega.
+  Genereeri üks kord ja pane Vercelisse tüübiga *Sensitive* (Production ja Preview):
+
+  ```bash
+  openssl rand -base64 48
+  ```
+
+  ```powershell
+  $b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
+  ```
+
+- Deployment Protection: lülita sisse Settings → Deployment Protection →
+  **Protection Bypass for Automation**. Vercel seab siis ise muutuja
+  `VERCEL_AUTOMATION_BYPASS_SECRET` ja otsing saadab selle päises
+  `x-vercel-protection-bypass`. Ilma selleta ei jõua päring kaitstud
+  deploy'l lahendajani, vaid saab vastuseks Vercel'i sisselogimislehe.
 
 ## Skriptid
 

@@ -78,6 +78,14 @@ describe("EventFields", () => {
     expect(type).toHaveAccessibleDescription(/^Vali soovitustest, populaarsemad eespool, või kirjuta uus tüüp\./);
   });
 
+  it("says in grey that a type can be typed, and shows the caret in the text colour", () => {
+    renderFields();
+    const type = screen.getByLabelText("Ürituse tüüp");
+
+    expect(type).toHaveAttribute("placeholder", "Vali või kirjuta uus tüüp");
+    expect(type).toHaveClass("placeholder:text-helper", "caret-ink");
+  });
+
   it("accepts a new 60-character event type and marks a 61-character one", () => {
     renderFields();
     const type = screen.getByLabelText("Ürituse tüüp");

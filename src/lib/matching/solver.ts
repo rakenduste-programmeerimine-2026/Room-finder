@@ -36,10 +36,12 @@ export const SOLVER_TIMEOUT_MS = 15_000;
 /**
  * Calls the OR-Tools CP-SAT function (`api/solve.py`). Server code only: the
  * caller reads `secret` from `SOLVER_SECRET`, which never reaches the client.
+ * `protectionBypass` passes Vercel's Deployment Protection (#45).
  */
 export function httpSolver(options: {
   url: string;
   secret: string;
+  protectionBypass?: string;
   timeoutMs?: number;
   fetch?: typeof fetch;
 }): Solver {
@@ -50,7 +52,11 @@ export function httpSolver(options: {
       try {
         response = await send(options.url, {
           method: "POST",
-          headers: { "content-type": "application/json", authorization: `Bearer ${options.secret}` },
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${options.secret}`,
+            ...(options.protectionBypass ? { "x-vercel-protection-bypass": options.protectionBypass } : {}),
+          },
           body: JSON.stringify(problem),
           signal: AbortSignal.timeout(options.timeoutMs ?? SOLVER_TIMEOUT_MS),
         });

@@ -124,6 +124,11 @@ export function SearchResultView({ sent, best, result, onEdit, onNew }: SearchRe
                 </details>
               </div>
             )}
+            <p className="text-xs text-ink-muted">
+              {result.checkedAt && `Valitud ruum ja aeg kontrolliti ASIOs üle kell ${formatTallinnTime(result.checkedAt)}. `}
+              {/* The ASIO cache keeps a page for 2 hours (#21 Decisions). */}
+              {result.checkedAt ? "Ülejäänud andmed on kuni 2 tundi vanad." : "ASIO andmed on kuni 2 tundi vanad."}
+            </p>
             {/* PLACEHOLDER(#21): "Ava ruumi kalender ASIOs" waits for the ASIO link pattern (UI-6). */}
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" className={secondaryButton} onClick={copy}>Kopeeri aeg ja ruum</button>

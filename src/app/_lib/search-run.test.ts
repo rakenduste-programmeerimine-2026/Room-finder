@@ -3,8 +3,8 @@ import type { SearchResult, SearchStatus } from "@/app/_ports/ports";
 import { COMPOSING, nextRun, type SearchEvent, type SearchRun } from "./search-run";
 
 const best = { roomCode: "DEMO-101", start: "2026-12-01T12:00:00Z", end: "2026-12-01T13:30:00Z", score: 1 };
-const found: SearchResult = { best, unsuitableGroups: [], warnings: [] };
-const nothing: SearchResult = { best: null, unsuitableGroups: [], warnings: [] };
+const found: SearchResult = { best, unsuitableGroups: [], warnings: [], checkedAt: "2026-11-30T10:00:00Z" };
+const nothing: SearchResult = { best: null, unsuitableGroups: [], warnings: [], checkedAt: null };
 
 const submitting: SearchRun = { state: "submitting" };
 const pending: SearchRun = { state: "waiting", id: "a", status: "pending" };
@@ -23,7 +23,7 @@ describe("nextRun", () => {
     ["a found time shows the result", running, status({ status: "done", result: found }), result],
     ["no time shows the empty result", pending, status({ status: "done", result: nothing }), noResult],
     ["a failed search goes back to the form", running, status({ status: "failed", error: "ASIO" }), COMPOSING],
-    ["two minutes without an answer go back", running, { type: "timeout", id: "a" }, COMPOSING],
+    ["the time limit without an answer goes back", running, { type: "timeout", id: "a" }, COMPOSING],
     ["stop waiting", running, { type: "back" }, COMPOSING],
     ["stop while sending", submitting, { type: "back" }, COMPOSING],
     ["change the inputs after a result", result, { type: "back" }, COMPOSING],

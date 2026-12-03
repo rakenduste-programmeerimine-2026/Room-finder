@@ -97,7 +97,9 @@ export function TimeWindowTool({ durationMinutes, onChange }: TimeWindowToolProp
 
   useEffect(() => {
     const grew = affected.some((date) => !warned.current.includes(date));
-    warned.current = affected;
+    // A date stays warned while it is entered, so clearing and refilling one of its times toasts no more (#83).
+    const entered = new Set(draft.map((d) => d.date));
+    warned.current = [...new Set([...affected, ...warned.current.filter((date) => entered.has(date))])];
     if (grew) {
       toast.warning(
         "Järgmine poolaasta: õppekavade koostajatel on ruumide osas eelisjärjekord ja õppetöös kasutatava ruumi broneerimisel on oht ruum kaotada.",
@@ -106,7 +108,7 @@ export function TimeWindowTool({ durationMinutes, onChange }: TimeWindowToolProp
         },
       );
     }
-  }, [affected]);
+  }, [affected, draft]);
 
   const newId = () => nextId.current++;
   const update = (next: DayRow[], note = "") => {
@@ -139,7 +141,7 @@ export function TimeWindowTool({ durationMinutes, onChange }: TimeWindowToolProp
             <p className="font-semibold">Valitud päevad on järgmisel poolaastal</p>
             <p>
               Õppekavade koostajatel on ruumide osas eelisjärjekord. Kui broneerid õppetöös kasutatava ruumi, on oht
-              ruum kaotada. Poolaasta algus: {formatTallinnDate(semesterStart)}.
+              ruum kaotada. Hoiatus alates: {formatTallinnDate(semesterStart)}.
             </p>
           </div>
         </div>

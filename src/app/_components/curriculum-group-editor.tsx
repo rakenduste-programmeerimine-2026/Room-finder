@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   curriculumName,
+  MAX_COURSES,
   curriculumOf,
   curriculumPath,
   distinct,
@@ -13,7 +14,8 @@ import { count } from "@/app/_lib/format";
 import { move } from "@/app/_lib/move";
 import { checkGroup, MAX_GROUP_ITEMS, MAX_GROUP_NAME_LENGTH, type GroupIssue } from "@/app/_lib/saved-group";
 import { useBackend } from "@/app/_ports/backend";
-import type { AsioGroup, Curriculum, CurriculumGroup } from "@/app/_ports/ports";
+import type { AsioGroup, Course, Curriculum, CurriculumGroup } from "@/app/_ports/ports";
+import { CourseSearch } from "./course-search";
 import { saveGroup } from "./group-save";
 import { RankedList } from "./ranked-list";
 import { Select } from "./select";
@@ -54,6 +56,7 @@ export function CurriculumGroupEditor({ catalog, group, groups, onSaved, onCance
   const backend = useBackend();
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
+  const courseButtons = useRef(new Map<string, HTMLButtonElement>());
   const [filter, setFilter] = useState<CurriculumFilter>({
     degreeLevel: "",
     university: "",
@@ -74,6 +77,11 @@ export function CurriculumGroupEditor({ catalog, group, groups, onSaved, onCance
   const level = levels.includes(filter.degreeLevel) ? filter.degreeLevel : (levels[0] ?? "");
   const inLevel = catalog.filter((g) => g.degreeLevel === level);
   const blocks = useMemo(() => searchCurricula(catalog, { ...filter, degreeLevel: level }), [catalog, filter, level]);
+  const choosing = chosen.find((c) => c.asioId === choosingCourses);
+  const choosingGroup = choosing && byId.get(choosing.asioId);
+  /** Courses keep the order they were added in (#79); none means the whole curriculum. */
+  const setCourses = (c: Curriculum, courses: Course[]) =>
+    setChosen(chosen.map((x) => (x.asioId === c.asioId ? withCourses(x, courses) : x)));
   const otherNames = (asNew: boolean) => groups.filter((g) => asNew || g.id !== group?.id).map((g) => g.name);
   const issues = checkGroup(name, chosen.length, otherNames(group === null)).issues;
   // An empty name or group is only an error once the user tries to save.
@@ -171,8 +179,6 @@ export function CurriculumGroupEditor({ catalog, group, groups, onSaved, onCance
                 </li>
               ))}
             </ul>
-            {/* PLACEHOLDER(#30): the list is made-up example data until the backend reads it from ASIO. */}
-            <p className={helper}>Näidisandmed: päris nimekiri tuleb ASIOst (#30).</p>
           </div>
         </section>
 
@@ -203,7 +209,6 @@ export function CurriculumGroupEditor({ catalog, group, groups, onSaved, onCance
             onMove={(from, to) => setChosen(move(chosen, from, to))}
             onRemove={(index) => setChosen(chosen.filter((_, i) => i !== index))}>
             {(c) => {
-              const asioGroup = byId.get(c.asioId);
               const open = choosingCourses === c.asioId;
               return (
                 <span className="flex min-w-0 flex-1 flex-col gap-1">
@@ -215,40 +220,60 @@ export function CurriculumGroupEditor({ catalog, group, groups, onSaved, onCance
                   <span className="flex flex-wrap items-center gap-1 text-xs">
                     Ained:
                     {c.courses?.length
-                      ? c.courses.map((course) => <span key={course.code} className={tag}>{course.name}</span>)
+                      ? c.courses.map((course) => (
+                          <span key={course.code} className={`${tag} inline-flex items-center gap-1`} title={course.code}>
+                            {course.name}
+                            <button type="button" className="text-ink-muted hover:text-ink"
+                              aria-label={`${c.asioId}: eemalda aine ${course.code}`}
+                              onClick={() => {
+                                setCourses(c, (c.courses ?? []).filter((x) => x.code !== course.code));
+                                courseButtons.current.get(c.asioId)?.focus(); // the removed tag took the focus with it
+                              }}>
+                              ×
+                            </button>
+                          </span>
+                        ))
                       : <span className={tag}>kõik ained</span>}
-                    {asioGroup && asioGroup.courses.length > 0 && (
-                      <button type="button" className={`${ghostButton} ml-auto`} aria-expanded={open}
-                        aria-label={`${c.asioId}: ${open ? "ained valitud" : "vali aineid"}`}
-                        onClick={() => setChoosingCourses(open ? null : c.asioId)}>
-                        {open ? "Valmis" : "Vali aineid"}
-                      </button>
-                    )}
+                    <button type="button" className={`${ghostButton} ml-auto`} aria-expanded={open}
+                      aria-controls={open ? `${id}-courses` : undefined}
+                      ref={(el) => { if (el) courseButtons.current.set(c.asioId, el); }}
+                      aria-label={`${c.asioId}: ${open ? "ained valitud" : "vali aineid"}`}
+                      onClick={() => setChoosingCourses(open ? null : c.asioId)}>
+                      {open ? "Valmis" : "Vali aineid"}
+                    </button>
                   </span>
-                  {open && asioGroup && (
-                    <fieldset className="flex flex-col gap-1 pt-1">
-                      <legend className="sr-only">{`Ained: ${asioGroup.name}`}</legend>
-                      {asioGroup.courses.map((course) => (
-                        <label key={course.code} className="flex items-center gap-2 text-sm">
-                          <input type="checkbox" className="size-4 accent-interactive"
-                            checked={c.courses?.some((x) => x.code === course.code) ?? false}
-                            onChange={(e) => {
-                              const picked = new Set((c.courses ?? []).map((x) => x.code));
-                              if (e.target.checked) picked.add(course.code);
-                              else picked.delete(course.code);
-                              const courses = asioGroup.courses.filter((x) => picked.has(x.code));
-                              setChosen(chosen.map((x) => (x.asioId === c.asioId ? withCourses(x, courses) : x)));
-                            }} />
-                          {course.code} {course.name}
-                        </label>
-                      ))}
-                      <p className={helper}>Kui ühtegi ainet pole valitud, arvestatakse kogu õppekava tunniplaani.</p>
-                    </fieldset>
-                  )}
                 </span>
               );
             }}
           </RankedList>
+          {choosing && (
+            // Outside the draggable rows: Firefox cannot place the caret in a field inside a draggable element.
+            <section id={`${id}-courses`} aria-labelledby={`${id}-courses-title`} className="flex flex-col gap-3 bg-page p-4">
+              <h3 id={`${id}-courses-title`} className="font-semibold">{`Ained: ${curriculumName(choosing, byId)}`}</h3>
+              <CourseSearch curriculum={curriculumName(choosing, byId)} chosen={choosing.courses ?? []}
+                onAdd={(course) => setCourses(choosing, [...(choosing.courses ?? []), course])} />
+              {/* The stub's made-up groups list their courses; ASIO's do not (#48). */}
+              {choosingGroup && choosingGroup.courses.length > 0 && (
+                <fieldset className="flex flex-col gap-1">
+                  <legend className={label}>{`Rühma ained: ${choosingGroup.name}`}</legend>
+                  {choosingGroup.courses.map((course) => {
+                    const on = choosing.courses?.some((x) => x.code === course.code) ?? false;
+                    return (
+                      <label key={course.code} className="flex items-center gap-2 text-sm">
+                        <input type="checkbox" className="size-4 accent-interactive" checked={on}
+                          disabled={!on && (choosing.courses?.length ?? 0) >= MAX_COURSES}
+                          onChange={(e) => setCourses(choosing, e.target.checked
+                            ? [...(choosing.courses ?? []), course]
+                            : (choosing.courses ?? []).filter((x) => x.code !== course.code))} />
+                        {course.code} {course.name}
+                      </label>
+                    );
+                  })}
+                </fieldset>
+              )}
+              <p className={helper}>Kui ühtegi ainet pole valitud, arvestatakse kogu õppekava tunniplaani.</p>
+            </section>
+          )}
 
           <div className="flex flex-wrap gap-2 pt-2">
             {group ? (

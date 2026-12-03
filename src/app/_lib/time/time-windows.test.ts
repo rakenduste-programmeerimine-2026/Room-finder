@@ -190,13 +190,40 @@ describe("readEnd", () => {
 describe("datesInNextSemester", () => {
   const S = "2027-01-31T22:00:00Z"; // 1 February 2027, 00:00 in Tallinn
 
-  it("does not warn for the day before the semester starts", () => {
-    expect(datesInNextSemester([day("2027-01-31", ["10:00", "12:00"])], S)).toEqual([]);
+  it("does not warn for the day before, even for a range that ends at the warning date's midnight", () => {
+    expect(datesInNextSemester([day("2027-01-31", ["10:00", "12:00"], ["23:00", "24:00"])], S)).toEqual([]);
   });
 
-  it("warns for the first day of the semester and later, sorted and without repeats", () => {
-    const days = [day("2027-03-01"), day("2027-02-01"), day("2026-12-01"), day("2027-03-01")];
+  it("warns for a range that ends a minute after the warning date's midnight", () => {
+    expect(datesInNextSemester([day("2027-02-01", ["00:00", "00:01"])], S)).toEqual(["2027-02-01"]);
+  });
+
+  it("warns for the warning date and later, sorted and without repeats", () => {
+    const days = [day("2027-03-01", ["10:00", "12:00"]), day("2027-02-01", ["10:00", "12:00"]),
+      day("2026-12-01", ["10:00", "12:00"]), day("2027-03-01", ["14:00", "15:00"])];
     expect(datesInNextSemester(days, S)).toEqual(["2027-02-01", "2027-03-01"]);
+  });
+
+  it("warns for a range that crosses a warning time that is not midnight", () => {
+    const noon = "2027-02-01T10:00:00Z"; // 12:00 in Tallinn
+    expect(datesInNextSemester([day("2027-02-01", ["09:00", "12:00"])], noon)).toEqual([]);
+    expect(datesInNextSemester([day("2027-02-01", ["09:00", "12:01"])], noon)).toEqual(["2027-02-01"]);
+  });
+
+  it("counts only ranges whose end is after their start, whatever the event's duration", () => {
+    expect(datesInNextSemester([day("2027-02-01", ["12:00", "10:00"], ["10:00", "10:00"])], S)).toEqual([]);
+    expect(datesInNextSemester([day("2027-02-01", ["10:00", "25:00"], ["", "12:00"], ["24:00", "24:00"])], S)).toEqual([]);
+    expect(datesInNextSemester([day("2027-02-01", ["12:00", "10:00"], ["10:00", "10:05"])], S)).toEqual(["2027-02-01"]);
+  });
+
+  it("does not count a range starting at a time skipped by the spring clock change", () => {
+    // 28 March 2027: 03:00–03:59 does not exist in Tallinn.
+    expect(datesInNextSemester([day("2027-03-28", ["03:30", "05:00"])], S)).toEqual([]);
+    expect(datesInNextSemester([day("2027-03-28", ["04:00", "05:00"])], S)).toEqual(["2027-03-28"]);
+  });
+
+  it("ignores days without a valid date or without ranges", () => {
+    expect(datesInNextSemester([day("2027-02-30", ["10:00", "12:00"]), day("2027-02-01")], S)).toEqual([]);
   });
 
   it("refuses a semester start that is not a UTC instant", () => {

@@ -55,6 +55,7 @@ type StoredResult = {
   best: { room_code: string; start: string; end: string; score: number } | null;
   unsuitable_groups: { curriculum: StoredCurriculum; course?: Course; conflicts: { start: string; end: string }[] }[];
   warnings?: "next_semester"[];
+  checked_at?: string | null;
 };
 
 /** `searches.result` (data model 5.5) in the UI's terms. */
@@ -72,6 +73,7 @@ export function fromStoredResult(stored: StoredResult): SearchResult {
       conflicts: g.conflicts,
     })),
     warnings: stored.warnings ?? [],
+    checkedAt: stored.checked_at ?? null, // PLACEHOLDER(#96): the backend does not store it yet
   };
 }
 
@@ -93,7 +95,7 @@ export function createSearchesAdapter(
         room_items: input.roomCodes.map((room_code) => ({ room_code })),
         source_room_group_id: input.roomGroupId,
         complexity_weights: input.complexityWeights,
-        time_windows: input.timeWindows as unknown as Json,
+        time_windows: input.timeWindows as unknown as NonNullable<Json>,
         curricula: input.curricula ? (input.curricula.map(toStoredCurriculum) as unknown as Json) : null,
         source_curriculum_group_id: input.curriculumGroupId,
         csv_filename: input.csvFilename,

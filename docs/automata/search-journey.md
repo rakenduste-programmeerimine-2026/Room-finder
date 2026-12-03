@@ -49,7 +49,7 @@ There is no final state: the user can always start a new search.
 
 ## Transitions
 
-S is the first local (Europe/Tallinn) date that gets the next-semester warning; the `Semester` port gives the UTC instant of its local midnight (UI-2). [AUDIT] The real adapter reads it from GET /api/semester (`src/lib/semester/`, #20): an admin-set date (`PLACEHOLDER(#82)`), or else the start of the first semester, 1 Feb or 1 Sep, that is not yet safe, a semester being safe from 2 months before it starts. [AUDIT] The form counts a day as in the next semester when it starts at or after that instant. [REQUIREMENT #20] "Range ends after cut-off (Recommended)": the form should warn when a range ends after it, as the search does (#83).
+S is the first local (Europe/Tallinn) date that gets the next-semester warning; the `Semester` port gives the UTC instant of its local midnight (UI-2). [AUDIT] The real adapter reads it from GET /api/semester (`src/lib/semester/`, #20): an admin-set date (`PLACEHOLDER(#82)`), or else the start of the first semester, 1 Feb or 1 Sep, that is not yet safe, a semester being safe from 2 months before it starts. [REQUIREMENT #20] "Range ends after cut-off (Recommended)": [AUDIT] the form warns for a date when one of its ranges ends after that instant, as the search does; every range whose end is after its start counts, whatever the event's duration (#83 Decisions: "Iga vahemik, kus algus < lõpp (Recommended)"). As S is a local midnight and a range ends at 24:00 at the latest, this is the same as the date being S or later.
 
 | From | Event | Guard | To | Source |
 |---|---|---|---|---|
@@ -58,7 +58,7 @@ S is the first local (Europe/Tallinn) date that gets the next-semester warning; 
 | Composing | enter a time skipped by the spring change (29.03 03:00–03:59) | – | Composing, the range is marked invalid | [REQUIREMENT #26] "Keela + varasem (Recommended)"; a repeated autumn time takes the earlier instant |
 | Composing | add another date in the next semester | the set of affected dates grows | Composing, one more warning toast; the banner stays | [UNDERSTANDING] (#26 Unconfirmed decisions) |
 | Composing | move a day, or a range within its day, up or down | – | Composing, ranks renumbered | [REQUIREMENT #17] "Võiks kirjas olla, et on kandidaat ajad ja neid võiks ka saada järjestada" (Tormi's review) |
-| Composing | add a day | local date ≥ S | Composing, warning toast; banner in the time section | [REQUIREMENT #26] "Juhul kui küsitakse andmeid järgmisel poolaastal toimuvate tundide kohta lisa hoiatus" and acceptance criterion "The next-semester warning is shown with toastify." The banner is [UNDERSTANDING] (#17 Unconfirmed decisions). |
+| Composing | add a day | one of its ranges (start before end) ends after S's midnight, so the local date is ≥ S | Composing, warning toast; banner in the time section | [REQUIREMENT #26] "Juhul kui küsitakse andmeid järgmisel poolaastal toimuvate tundide kohta lisa hoiatus" and acceptance criterion "The next-semester warning is shown with toastify." The banner is [UNDERSTANDING] (#17 Unconfirmed decisions). |
 | Composing | "Muuda gruppi" or "+ Uus grupp" in Ruumid | – | RoomGroupEditor | [UNDERSTANDING] |
 | RoomGroupEditor | save or save under a new name | trimmed name 1–100 characters and not used by the user's other room groups; 1–200 rooms | Composing, success toast, group selected | Saving: [REQUIREMENT #25] "neile nime anda ja neid salvestada". Limits: [UNDERSTANDING] (data model 4.2). |
 | RoomGroupEditor | save | name empty, only spaces, over 100 characters or taken; 0 or over 200 rooms; or the request fails | RoomGroupEditor, error toast, changes kept | [UNDERSTANDING] |
@@ -69,7 +69,7 @@ S is the first local (Europe/Tallinn) date that gets the next-semester warning; 
 | CurriculumGroupEditor | save or overwrite | name invalid or taken; 0 or over 200 curricula; or the request fails | CurriculumGroupEditor, error toast, changes kept | [UNDERSTANDING] |
 | CurriculumGroupEditor | cancel | – | Composing, saved group unchanged | [UNDERSTANDING] |
 | Composing | "Leia aeg ja ruum" | at least one room; at least one valid time range; event type and duration set | Submitting | Rooms and time ranges: [REQUIREMENT #23] "Punktid 1.1 ja 1.2 on alati nõutud, 1.3 ja 1.4 on valikulised ning iga kombinatsioon neist on lubatud kaasaarvatud tühihulk." Event type and duration: [UNDERSTANDING] (data model 4.3, Q8). Whether an accepted CSV alone counts as a time range is UI-9; working assumption yes, from [REQUIREMENT #33] "Alternatiivselt saab 1.2) asemel kindla struktuuriga csv faili üles laadida". |
-| Composing | "Leia aeg ja ruum" | a required input is missing or the CSV is in Checking | Composing, button disabled, missing items listed; a missing item moves the focus to its section | [UNDERSTANDING] |
+| Composing | "Leia aeg ja ruum" | a required input is missing, the CSV is in Checking, more than 20 curricula are chosen, or the lowest ASIO estimate is over the budget (#50) | Composing, button disabled, missing items listed; a missing item moves the focus to its section | [UNDERSTANDING] |
 | Submitting | "Leia aeg ja ruum" again | – | Submitting, nothing sent | [UNDERSTANDING] (US-010) |
 | Submitting | "Katkesta ootamine" | – | Composing, inputs kept; the search id that arrives later is ignored | [UNDERSTANDING] |
 | Submitting | search created | – | Waiting | [UNDERSTANDING] |
@@ -77,8 +77,8 @@ S is the first local (Europe/Tallinn) date that gets the next-semester warning; 
 | Waiting | status check | `pending` or `running` | Waiting | [UNDERSTANDING] (data model `searches.status`) |
 | Waiting | status check | `done` and `result.best` is set | Result | [UNDERSTANDING] |
 | Waiting | status check | `done` and `result.best` is null | NoResult | [UNDERSTANDING] |
-| Waiting | status check | `failed`, or no answer after 2 minutes | Composing, error toast, inputs kept | [UNDERSTANDING] (UI-3) |
-| Waiting | status check fails (no answer from the backend) | – | Waiting; checked again 2 s later, until the 2 minutes are over | [UNDERSTANDING] |
+| Waiting | status check | `failed` (the backend fails a search still running after 300 s), or no answer after 5.5 minutes | Composing, error toast with the backend's text when it gives one, inputs kept | [REQUIREMENT #23] "Use Vercel's 300 s (Recommended)", "Tighten + stuck rule (Recommended)"; [REQUIREMENT #58] "Jah, backendi tekst (Recommended)"; the 5.5 minutes are [UNDERSTANDING] (#58) |
+| Waiting | status check fails (no answer from the backend) | – | Waiting; checked again 2 s later, until the 5.5 minutes are over | [UNDERSTANDING] |
 | Waiting | "Katkesta ootamine" | – | Composing, inputs kept | [UNDERSTANDING] |
 | Waiting | status check | `done`, `result.best` is set and `result.warnings` holds `next_semester` | Result, a warning toast and the warning in the "Hoiatused" box | Toast: [REQUIREMENT #27] "Frontend kasutab toastify-d hoiatusteks." Box: [UNDERSTANDING] (frame 07) |
 | Result | "Muuda sisendeid" | – | Composing with the same inputs | [UNDERSTANDING] |
@@ -136,7 +136,7 @@ On Checking → Accepted, "Kasuta koos käsitsi sisestatud aegadega" is turned o
 ## Unknowns
 
 - Waiting + "Katkesta ootamine": does the search keep running on the server, and can the user return to it? (UI-3)
-- Submitting + the request never answers, or Waiting + a status check never answers: the 2-minute limit starts only in Waiting and the next check waits for the previous answer, so the user stops waiting by hand (#27 Unconfirmed decisions).
+- Submitting + the request never answers, or Waiting + a status check never answers: the 5.5-minute limit starts only in Waiting and the next check waits for the previous answer, so the user stops waiting by hand (#27 Unconfirmed decisions).
 - Waiting, Submitting or Result + page reload or closed tab: can the UI resume by search id, for example `/otsing/<id>`?
 - Submitting + the button pressed twice: the UI sends one search, but does the backend need an idempotency key?
 - Any state + anonymous session lost (new browser, cleared site data): saved groups are not visible any more. Is a warning needed?

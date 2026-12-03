@@ -1,6 +1,7 @@
 import { DEFAULT_WEIGHTS } from "@/app/_lib/complexity";
 import { toUtcInstant } from "@/app/_lib/time/tallinn";
 import { buildTimeWindows } from "@/app/_lib/time/time-windows";
+import { createSearchLimitsAdapter } from "./search-limits";
 import type { AsioGroup, Backend, CsvCheck, Course, Curriculum, GroupSave, Room, RoomSyncState, SearchInput, SearchResult } from "./ports";
 
 const room = (
@@ -131,12 +132,13 @@ function madeUpResult(input: SearchInput): SearchResult {
     .map((code) => DEMO_ROOMS.find((r) => r.code === code))
     .find((r) => r && (input.attendees === null || r.capacity === null || r.capacity >= input.attendees));
   const range = input.timeWindows[0]?.days[0]?.ranges[0];
-  if (!room || !range) return { best: null, unsuitableGroups: [], warnings: [] };
+  if (!room || !range) return { best: null, unsuitableGroups: [], warnings: [], checkedAt: null };
   const end = later(range.start, input.durationMinutes);
   const score = input.complexityWeights[room.complexity] ?? DEFAULT_WEIGHTS[room.complexity];
   const clashing = input.curricula?.at(-1);
   return {
     best: { roomCode: room.code, start: range.start, end, score },
+    checkedAt: toUtcInstant(Date.now()),
     unsuitableGroups: clashing
       ? [{
           curriculum: clashing,
@@ -144,7 +146,10 @@ function madeUpResult(input: SearchInput): SearchResult {
           conflicts: [{ start: later(range.start, 15), end: later(end, 15) }],
         }]
       : [],
-    warnings: range.start >= NEXT_SEMESTER ? ["next_semester"] : [],
+    // The search's rule (#20, #83): any range of any period that ends after the warning date.
+    warnings: input.timeWindows.some((p) => p.days.some((d) => d.ranges.some((r) => r.end > NEXT_SEMESTER)))
+      ? ["next_semester"]
+      : [],
   };
 }
 
@@ -212,6 +217,7 @@ export function createStubBackend(): Backend {
         return search.checks === 1 ? { status: "running" } : { status: "done", result: madeUpResult(search.input) };
       },
     },
+    searchLimits: createSearchLimitsAdapter(),
     curricula: {
       list: async () => structuredClone(DEMO_CURRICULA),
       // PLACEHOLDER(#48): searches the made-up courses, not ASIO.

@@ -4,6 +4,7 @@
  * scheduler (#54 Decisions: "Lazy, no scheduler").
  */
 import type { AsioRoom } from "@/lib/asio/types";
+import type { ClassRule } from "./classes";
 import { planRoomSync, type RoomSyncPlan, type SyncedRoom } from "./plan";
 
 type UtcInstant = string;
@@ -17,6 +18,8 @@ export interface RoomCatalogueStore {
   state(): Promise<{ lastSyncedAt: UtcInstant | null; lastAttemptAt: UtcInstant | null }>;
   /** Stamps `lastAttemptAt = now` only if the last attempt is at least `minGapMs` old; atomic. */
   claimAttempt(now: UtcInstant, minGapMs: number): Promise<boolean>;
+  /** The class rules admins edit (#74), one per class ASIO lists. */
+  classRules(): Promise<Record<string, ClassRule>>;
 }
 
 /** Any instant (ms, or ISO with milliseconds or "+00:00") as "YYYY-MM-DDTHH:MM:SSZ". */
@@ -58,15 +61,20 @@ export function isDue(lastSyncedAt: UtcInstant | null, now: UtcInstant): boolean
 }
 
 export type SyncDeps = {
-  /** ASIO's room list read fresh, past the cache (#54 Unconfirmed decisions). */
-  fetchRoomList: () => Promise<AsioRoom[]>;
+  /**
+   * ASIO's room list read fresh, past the cache (#54 Unconfirmed decisions). `unsynced`: the
+   * classes whose pages it must read, to know which places to leave out (#74 "Editable for all").
+   */
+  fetchRoomList: (unsynced: string[]) => Promise<AsioRoom[]>;
   store: RoomCatalogueStore;
   now: () => UtcInstant;
 };
 
 async function sync({ fetchRoomList, store, now }: SyncDeps): Promise<RoomSyncPlan["counts"]> {
-  const [list, current] = await Promise.all([fetchRoomList(), store.syncedRooms()]);
-  const plan = planRoomSync(current, list);
+  const rules = await store.classRules();
+  const unsynced = Object.keys(rules).filter((name) => !rules[name].synced);
+  const [list, current] = await Promise.all([fetchRoomList(unsynced), store.syncedRooms()]);
+  const plan = planRoomSync(current, list, rules);
   await store.apply(plan, now());
   return plan.counts;
 }
