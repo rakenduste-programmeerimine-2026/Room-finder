@@ -11,6 +11,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
+    "test:relay": "vitest run --config tests/relay/vitest.config.mts",
     "db:link": "supabase link",
     "db:push": "supabase db push --remote",
     "db:types": "supabase gen types --lang typescript --remote --schema public > src/lib/supabase/database.types.ts"
