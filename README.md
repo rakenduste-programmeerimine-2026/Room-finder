@@ -96,6 +96,8 @@ see on välisseadistus, mitte repo osa:
 | `SUPABASE_SECRET_KEY` | Preview, Production | Hostitud projekti secret key (Supabase → Project Settings → API Keys) |
 | `SOLVER_SECRET` (#45) | Preview, Production | Juhuslik pikk saladus (vt [Deploy](#deploy)) |
 | `SOLVER_URL` (#45) | – | Vercelis pole vaja: vaikimisi sama deploy'i `https://$VERCEL_URL/api/solve` |
+| `ASIO_RELAY_URL` (#107) | Preview, Production | ASIO relee aadress Eestis, nt `https://relay.<domeen>.ee/asio-relay.php`; ASIO vastab ainult Eesti aadressidele. Kohalikult Eestis jäta tühjaks. Vt [`relay/README.md`](relay/README.md) |
+| `ASIO_RELAY_SECRET` (#107) | Preview, Production | Sama saladus mis relee hostis, vähemalt 32 baiti (*Sensitive*) |
 
 Deployment Protectioni läbib otsing päisega `x-vercel-protection-bypass`, kui
 Vercel annab muutuja `VERCEL_AUTOMATION_BYPASS_SECRET` (vt [Deploy](#deploy)).

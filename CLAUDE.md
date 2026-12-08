@@ -28,7 +28,7 @@ Use the latest stable versions.
 - Framework: Next.js (App Router), following Next.js conventions. There is no separate Express.js server.
 - Backend: Next.js server code, meaning Route Handlers, Server Actions, the ASIO scraper, the time and room matching, and Supabase data access.
 - Use ports and adapters wherever they do not clash with Next.js, in both the frontend and the server code. If unsure, run the `architecture-reviewer` agent and follow its verdict.
-- Language: TypeScript, including automated tests. One exception: the OR-Tools CP-SAT solver for the time and room matching is a single Python Vercel Function, and nothing else is Python. Its tests stay in TypeScript (#16, `docs/matching/solver.md`).
+- Language: TypeScript, including automated tests. One exception: the OR-Tools CP-SAT solver for the time and room matching is a single Python Vercel Function, and nothing else is Python. Its tests stay in TypeScript (#16, `docs/matching/solver.md`). A second exception: the ASIO relay (`relay/asio-relay.php`) is a single PHP file on a host in Estonia, because ASIO answers only Estonian addresses; nothing else is PHP, and its tests stay in TypeScript (#107, `relay/README.md`).
 - Styling: Tailwind CSS.
 - Database and auth: Supabase (Postgres, row level security, anonymous sign-in).
 - Hosting: Vercel.

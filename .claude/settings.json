@@ -11,5 +11,11 @@
         ]
       }
     ]
+  },
+  "permissions": {
+    "deny": [
+      "Read(**/asio-relay.config.php)",
+      "Edit(**/asio-relay.config.php)"
+    ]
   }
 }
