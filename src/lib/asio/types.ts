@@ -58,6 +58,7 @@ export type AsioErrorKind =
   | "http" // ASIO answered with an error status
   | "network" // no answer, or it timed out
   | "layout" // the page no longer looks the way the parser expects
+  | "relay" // the ASIO relay (#107) is set up wrongly: missing secret, or the relay refused it
   | "budget" // the search used up its request budget
   | "deadline"; // the search ran out of time
 
