@@ -1,11 +1,13 @@
 /**
  * The room catalogue store on Supabase (#54), on #53's columns and functions
- * (`apply_room_sync`, `get_room_sync_state`, `claim_room_sync_attempt`) and
- * #57's server-only client. Server code only: every call needs the secret key.
+ * (`apply_room_sync`, `get_room_sync_state`, `claim_room_sync_attempt`), #69's
+ * `room_class_rules` and `rooms.asio_class`, and #57's server-only client.
+ * Server code only: every call needs the secret key.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Complexity } from "@/lib/matching/types";
 import type { Database, Json } from "@/lib/supabase/database.types";
-import { DEFAULT_CLASS_RULES } from "./classes";
+import type { ClassRule } from "./classes";
 import { toUtcInstant, type RoomCatalogueStore } from "./sync";
 
 type Client = SupabaseClient<Database>;
@@ -15,11 +17,15 @@ const instant = (value: string | null) => (value === null ? null : toUtcInstant(
 export function createSupabaseRoomStore(client: Client): RoomCatalogueStore {
   return {
     async classRules() {
-      // PLACEHOLDER(#69): the defaults until `room_class_rules` exists; then read it here.
-      return { ...DEFAULT_CLASS_RULES };
+      // The admins' rules (#74), one read per sync; the migration seeds #68's defaults.
+      const { data, error } = await client.from("room_class_rules").select("asio_class, complexity, restricted, synced");
+      if (error) throw new Error(`Could not read the room class rules: ${error.message}`);
+      return Object.fromEntries(
+        data.map((row): [string, ClassRule] => [row.asio_class, { complexity: row.complexity as Complexity | null, restricted: row.restricted, synced: row.synced }]),
+      );
     },
     async syncedRooms() {
-      const { data, error } = await client.from("rooms").select("code, asio_id, capacity, restricted, active");
+      const { data, error } = await client.from("rooms").select("code, asio_id, capacity, restricted, active, asio_class");
       if (error) throw new Error(`Could not read the rooms: ${error.message}`);
       return data.map((room) => ({
         code: room.code,
@@ -27,9 +33,7 @@ export function createSupabaseRoomStore(client: Client): RoomCatalogueStore {
         capacity: room.capacity,
         restricted: room.restricted,
         active: room.active,
-        // PLACEHOLDER(#69): `rooms.asio_class` does not exist yet, so every room's class reads as
-        // unknown, and `apply_room_sync()` does not store the class or the complexity yet.
-        asioClass: null,
+        asioClass: room.asio_class,
       }));
     },
 

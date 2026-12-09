@@ -21,7 +21,7 @@ const restrictedOwner: ClassRule = { complexity: "contact_owner", restricted: tr
 
 /**
  * The default rules; admins edit them through #74's actions, and the sync reads them from its store
- * (`classRules()`). PLACEHOLDER(#69): the Supabase store returns these until `room_class_rules` exists.
+ * (`classRules()`). The migration of #69 seeds `room_class_rules` with the same values.
  * #68 Decisions: "the suggestions are fine but leave them editable in the admin panel"; ARV needs
  * institute permission; VÄLIS: "Do not sync them". A class not listed here sets nothing.
  */

@@ -17,11 +17,27 @@ function fakeClient(answers: { select?: Answer; rpc?: Record<string, Answer> }) 
 describe("Supabase room store", () => {
   it("reads every room's synced fields in the sync's terms", async () => {
     const { client } = fakeClient({
-      select: { data: [{ code: "A-046", asio_id: "17", capacity: null, restricted: true, active: true }], error: null },
+      select: { data: [{ code: "A-046", asio_id: "17", capacity: null, restricted: true, active: true, asio_class: "ARV" }], error: null },
     });
     expect(await createSupabaseRoomStore(client).syncedRooms()).toEqual([
-      { code: "A-046", asioId: "17", capacity: null, restricted: true, active: true, asioClass: null },
+      { code: "A-046", asioId: "17", capacity: null, restricted: true, active: true, asioClass: "ARV" },
     ]);
+  });
+
+  it("reads the admins' class rules from room_class_rules (#69, #74)", async () => {
+    const { client } = fakeClient({
+      select: {
+        data: [
+          { asio_class: "ARV", complexity: "institute_permission", restricted: true, synced: true },
+          { asio_class: "VÄLIS", complexity: null, restricted: true, synced: false },
+        ],
+        error: null,
+      },
+    });
+    expect(await createSupabaseRoomStore(client).classRules()).toEqual({
+      ARV: { complexity: "institute_permission", restricted: true, synced: true },
+      VÄLIS: { complexity: null, restricted: true, synced: false },
+    });
   });
 
   it("applies a plan with apply_room_sync in one call", async () => {
@@ -46,6 +62,7 @@ describe("Supabase room store", () => {
 
   it.each([
     ["syncedRooms", { select: { data: null, error: { message: "boom" } } }],
+    ["classRules", { select: { data: null, error: { message: "boom" } } }],
     ["state", { rpc: { get_room_sync_state: { data: null, error: { message: "boom" } } } }],
     ["claimAttempt", { rpc: { claim_room_sync_attempt: { data: null, error: { message: "boom" } } } }],
     ["apply", { rpc: { apply_room_sync: { data: null, error: { message: "boom" } } } }],
@@ -53,6 +70,7 @@ describe("Supabase room store", () => {
     const store = createSupabaseRoomStore(fakeClient(answers).client);
     const call = {
       syncedRooms: () => store.syncedRooms(),
+      classRules: () => store.classRules(),
       state: () => store.state(),
       claimAttempt: () => store.claimAttempt("2026-12-01T10:00:00Z", 0),
       apply: () => store.apply({ release: [], deactivate: [], upserts: [], counts: { added: 0, updated: 0, renamed: 0, deactivated: 0, leftOut: 0 } }, "2026-12-01T10:00:00Z"),
