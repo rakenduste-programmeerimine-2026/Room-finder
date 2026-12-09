@@ -65,6 +65,13 @@ describe("RankedRoomList", () => {
     expect(within(rows()[2]).queryByText(/kasutuspiirangud|pole enam ASIOs/)).not.toBeInTheDocument();
   });
 
+  it("keeps the code on one line, with the tags under it rather than beside it (#121)", () => {
+    const { rows } = renderList(["DEMO-303"]);
+    const code = within(rows()[0]).getByText("DEMO-303");
+    expect(code).toHaveClass("whitespace-nowrap");
+    expect(code.parentElement).toContainElement(within(rows()[0]).getByText("kehtivad kasutuspiirangud"));
+  });
+
   it("names ASIO's class and the building when known, and neither otherwise (#71)", () => {
     render(<RoomTags room={room("A-002", 401, { asioClass: "AUDyle100" })} attendees={null} />);
     expect(screen.getByText("auditoorium üle 100 koha")).toHaveAttribute("title", "ASIO klass AUDyle100");

@@ -44,6 +44,14 @@ describe("RoomGroupEditor", () => {
     expect(screen.queryByRole("button", { name: "Salvesta uue nimega" })).not.toBeInTheDocument();
   });
 
+
+  it("keeps each found room's code on one line, with the tags under it rather than beside it (#121)", () => {
+    renderEditor();
+    const row = results().getAllByRole("listitem").find((li) => li.textContent?.startsWith("DEMO-101"))!;
+    const code = within(row).getByText("DEMO-101");
+    expect(code).toHaveClass("whitespace-nowrap");
+    expect(code.parentElement).toContainElement(within(row).getByText("30 kohta"));
+  });
   it("finds rooms by a name variant and by filters", async () => {
     const { user } = renderEditor();
     await user.type(screen.getByLabelText("Otsi koodi või nime järgi"), "aula");
