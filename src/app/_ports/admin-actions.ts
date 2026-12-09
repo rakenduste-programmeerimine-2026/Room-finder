@@ -14,6 +14,8 @@ export type AdminActions = Pick<
   | "saveRoomClassRule"
   | "listEventTypeQueue"
   | "decideEventType"
+  | "getSemesterSafeUntil"
+  | "setSemesterSafeUntil"
 >;
 
 /** Where the next-semester warning date is read and written (#20). */
@@ -22,25 +24,26 @@ export type WarnFromSetting = { read(): Promise<UtcInstant | null>; write(at: Ut
 /** Imported only when the panel asks, so the component tests never load the server modules behind it. */
 const serverActions = (): Promise<AdminActions> => import("@/lib/admin/actions");
 
-const NO_DATE = "Hoiatuse kuupäeva ei saa veel muuta.";
-/** PLACEHOLDER(#74, #82): the backend has no actions for the date yet (#74's `getSemesterSafeUntil`). */
-const noWarnFrom: WarnFromSetting = {
-  read: () => Promise.reject(new Error(NO_DATE)),
-  write: () => Promise.reject(new Error(NO_DATE)),
-};
-
 async function answer<T>(result: Promise<AdminResult<T>>): Promise<T> {
   const settled = await result;
   if (!settled.ok) throw new Error(settled.error);
   return settled;
 }
 
+/** The warning date through the backend's actions (#74, #82), which check the admin and the date. */
+const actionsWarnFrom = (load: () => Promise<AdminActions>): WarnFromSetting => ({
+  read: async () => (await answer((await load()).getSemesterSafeUntil())).safeUntil,
+  write: async (at) => {
+    await answer((await load()).setSemesterSafeUntil(at));
+  },
+});
+
 /**
  * The real `Admin` adapter (#73): the backend's admin Server Actions (#74), which check the session
  * and the admins list themselves. The panel opens when the room list answers; otherwise it shows
- * the backend's reason, such as "Administraatori tööriistad ei ole veel seadistatud." until #72.
+ * the backend's reason, such as "Selleks on vaja administraatori õigusi."
  */
-export function createAdminAdapter(load: () => Promise<AdminActions> = serverActions, warnFrom = noWarnFrom): Admin {
+export function createAdminAdapter(load: () => Promise<AdminActions> = serverActions, warnFrom: WarnFromSetting = actionsWarnFrom(load)): Admin {
   return {
     async access() {
       const result = await (await load()).listRooms();

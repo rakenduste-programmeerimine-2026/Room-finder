@@ -3,10 +3,12 @@ import {
   handleClassRules,
   handleDecideEventType,
   handleEventTypeQueue,
+  handleGetSemesterSafeUntil,
   handleListRooms,
   handleSaveClassRule,
   handleSetRoomCapacity,
   handleSetRoomOverrides,
+  handleSetSemesterSafeUntil,
   NotConfiguredError,
   type AdminDeps,
 } from "@/lib/admin/server";
@@ -24,6 +26,8 @@ function actions(deps: AdminDeps): AdminActions {
     saveRoomClassRule: (asioClass, rule) => handleSaveClassRule(deps, asioClass, rule),
     listEventTypeQueue: () => handleEventTypeQueue(deps),
     decideEventType: (eventType, decision) => handleDecideEventType(deps, eventType, decision),
+    getSemesterSafeUntil: () => handleGetSemesterSafeUntil(deps),
+    setSemesterSafeUntil: (at) => handleSetSemesterSafeUntil(deps, at),
   };
 }
 
@@ -63,7 +67,7 @@ describe("createAdminAdapter", () => {
     await expect(seeded(userId).rooms()).rejects.toThrow(reason);
   });
 
-  it("stays closed while the admin tables do not exist (#72, #69, #87)", async () => {
+  it("stays closed without Supabase settings on the server", async () => {
     const store = () => {
       throw new NotConfiguredError("not yet");
     };
@@ -71,9 +75,18 @@ describe("createAdminAdapter", () => {
     expect(await admin.access()).toEqual({ open: false, reason: "Administraatori tööriistad ei ole veel seadistatud." });
   });
 
-  it("cannot read or change the warning date yet (PLACEHOLDER(#74, #82))", async () => {
-    const admin = createAdminAdapter(async () => actions({ userId: async () => "admin-1", store: () => createMemoryAdminStore() }));
-    await expect(admin.warnFrom()).rejects.toThrow("Hoiatuse kuupäeva ei saa veel muuta.");
-    await expect(admin.setWarnFrom(null)).rejects.toThrow("Hoiatuse kuupäeva ei saa veel muuta.");
+  it("reads and changes the warning date through the backend's actions (#74, #82)", async () => {
+    const store = createMemoryAdminStore({ admins: ["admin-1"] });
+    const deps = { userId: async () => "admin-1", store: () => store, now: () => "2026-12-09T10:00:00Z" };
+    const admin = createAdminAdapter(async () => actions(deps));
+    expect(await admin.warnFrom()).toBeNull();
+    await admin.setWarnFrom("2027-01-04T22:00:00Z");
+    expect(await admin.warnFrom()).toBe("2027-01-04T22:00:00Z");
+    await expect(admin.setWarnFrom("2026-12-01T22:00:00Z")).rejects.toThrow("Hoiatuse kuupäev peab olema tulevikus");
+  });
+
+  it("does not let a non-admin read the warning date", async () => {
+    const admin = createAdminAdapter(async () => actions({ userId: async () => "user-1", store: () => createMemoryAdminStore() }));
+    await expect(admin.warnFrom()).rejects.toThrow("Selleks on vaja administraatori õigusi.");
   });
 });

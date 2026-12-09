@@ -5,6 +5,11 @@
  *
  * Both need a session (data model 6), so the first read gives the browser its
  * anonymous session, kept in a cookie (#40 Decisions: "Cookie session on page load").
+ *
+ * Rooms are read from `rooms_effective` (#69): the admins' capacity, class rules and
+ * overrides apply at once, and places of a class that is not synced (VÄLIS) read as
+ * inactive (#74 Decisions, 2026-12-09: "Switch now"; frontend change with the user's
+ * permission, 2026-12-09: "do the frontend yourself").
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ensureAnonymousSession } from "@/lib/supabase/anonymous-session";
@@ -20,20 +25,21 @@ export function createRoomsAdapter(client: () => Client): Rooms {
       const supabase = client();
       await ensureAnonymousSession(supabase);
       const { data, error } = await supabase
-        .from("rooms")
-        .select("code, capacity, bookable_for_teaching, aliases, complexity, event_types, restricted, active");
+        .from("rooms_effective")
+        .select("code, capacity, bookable_for_teaching, aliases, complexity, event_types, restricted, active, asio_class");
       if (error) throw new Error(`Ruumide lugemine ebaõnnestus: ${error.message}`);
+      // A view's columns are all nullable in the generated types; `rooms` gives none of these as null.
       return data.map((room) => ({
-        code: room.code,
+        code: room.code!,
         capacity: room.capacity,
-        bookableForTeaching: room.bookable_for_teaching,
-        aliases: room.aliases,
-        complexity: room.complexity,
-        eventTypes: room.event_types,
-        restricted: room.restricted,
-        active: room.active,
-        asioClass: null, // PLACEHOLDER(#69): the class is not stored yet.
-        note: null, // PLACEHOLDER(#100): nor the note.
+        bookableForTeaching: room.bookable_for_teaching === true,
+        aliases: room.aliases ?? [],
+        complexity: room.complexity!,
+        eventTypes: room.event_types ?? [],
+        restricted: room.restricted === true,
+        active: room.active === true,
+        asioClass: room.asio_class,
+        note: null, // PLACEHOLDER(#100): the note is not stored yet.
       }));
     },
   };
