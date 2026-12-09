@@ -318,7 +318,7 @@ Where a curriculum is taught: one row per ASIO programme code, with its universi
 | `institute` | `text` | not null | | One of the six institutes, or `Haapsalu kolledž`. 1–200 characters, trimmed. |
 | `created_at`, `updated_at` | `timestamptz` | not null | `now()` | `updated_at` by trigger. |
 
-The seed has 139 codes; 14 are inferred from sibling programmes because tlu.ee no longer lists them (#118 Unconfirmed decisions). `A-ERASMUS` and `A-üld` are university-wide and have no row. `/api/curricula` looks a group's programme code up exactly, then by its base before the first "-" or space (`instituteOf` in `src/lib/curricula/institutes.ts`); no row gives `TLÜ` and `teadmata`. If the table cannot be read, the picker still answers with `teadmata`. The building stays `teadmata`: the UI no longer shows it (#118 Decisions: "remove maja from the ui in that view as it's redundant").
+The seed has 139 codes; 14 are inferred from sibling programmes because tlu.ee no longer lists them (#118 Unconfirmed decisions). `A-ERASMUS` and `A-üld` are university-wide and have no row. `/api/curricula` looks a group's programme code up exactly, then by its base before the first "-" or space (`instituteOf` in `src/lib/curricula/institutes.ts`); no row gives `TLÜ`, `teadmata` and the building `Peamaja`. If the table cannot be read, the picker still answers with `teadmata`. The building follows from the institute (`buildingOf`, #120): `Haapsalu kolledž` for the college, `Peamaja` for every other code, unknown ones included. The editor shows it again (#120: "bring maja back and add haapsalu kolledž and peamaja to it as options"). `/api/curricula` answers with `Cache-Control: private, no-store`, so a deploy or an edit shows at once (#120).
 
 ## 5. JSON shapes
 
@@ -342,7 +342,7 @@ type CourseRef = { code: string; name: string };
 type CurriculumItem = {
   asio_id?: string;        // the ASIO study-year group, e.g. "IFIFB-1"; required in practice: the UI always sets it (#32), and a search fails without it (#23, **Unconfirmed**)
   university: string;      // "TLÜ"
-  building: string;        // "teadmata": ASIO does not give it, and the UI no longer shows it (#118)
+  building: string;        // "Peamaja" or "Haapsalu kolledž", from the institute (#120); older saved items may hold "teadmata"
   institute: string;       // "Digitehnoloogiate instituut", from curriculum_institutes (4.11); "teadmata" if the code has no row
   degree_level: string;    // "Bakalaureuseõpe"; from ASIO: its tab label, e.g. "Bakalaureuse ja integr.õpe" (#48)
   programme: string;       // eriala, "Informaatika"
@@ -356,7 +356,7 @@ type CurriculumItems = CurriculumItem[]; // index 0 = most important not to over
 [
   {
     "university": "TLÜ",
-    "building": "teadmata",
+    "building": "Peamaja",
     "institute": "Digitehnoloogiate instituut",
     "degree_level": "Bakalaureuseõpe",
     "programme": "Informaatika",
@@ -513,7 +513,7 @@ The database only checks that `result` is a JSON object; its content belongs to 
 | Q3 | Default complexity weights and meaning | 1 = no penalty, 0 = excluded (#22); values in 5.3; one weight per class per search, no per-room override. | Backend |
 | Q4 | Are `rooms.event_types` needed? | Yes, to link a room to suitable event types and to seed the popularity list; can be dropped if unused. | Backend |
 | Q5 | Source of semester dates for the next-semester warning | **Answered (#20):** "Admin sets a date", with a fallback ("no warn untill 2 months before"). ~~Code constant or environment variable, or read from ASIO. Not a table.~~ The admin's date is `room_sync_state.semester_safe_until` (#82, 4.6); the rule is in `src/lib/semester/`. The copies in #23 and #54 switch to it after #20 is merged. | Backend |
-| Q6 | Source of the curriculum and course list | **Answered (#48):** read live from ASIO; the database stores only the user's choices. A curriculum item is one ASIO group (#32); the picker lists every group of the degree-level tabs. ASIO has no course list per group, so courses come from ASIO's course search by code or name ("Typed course search"). ASIO gives no institute or building. The university and institute now come from `curriculum_institutes` (4.11, #118); the building stays "teadmata" and is no longer shown. | Backend |
+| Q6 | Source of the curriculum and course list | **Answered (#48):** read live from ASIO; the database stores only the user's choices. A curriculum item is one ASIO group (#32); the picker lists every group of the degree-level tabs. ASIO has no course list per group, so courses come from ASIO's course search by code or name ("Typed course search"). ASIO gives no institute or building. The university and institute now come from `curriculum_institutes` (4.11, #118); the building follows from the institute: "Haapsalu kolledž" or "Peamaja" (#120). | Backend |
 | Q7 | History of results | Searches stay until the owner deletes them; no automatic clean-up. | Team |
 | Q8 | Event length and attendee count | New columns `duration_minutes` (required) and `attendees` (optional); not in the task text but needed by the solver and the capacity data. | Backend |
 | Q9 | Production room catalogue | **Answered (#54):** "beginning of semester, once a month with the option to request a refresh in the frontend once a day", "Lazy, no scheduler", "Keep, mark inactive". Database side built in #53 (4.1, 4.6, 4.7); the backend's sync is not merged yet. | Backend |

@@ -3,11 +3,12 @@ import { fold } from "./text";
 
 /**
  * What the curriculum list shows: one degree level, optional place filters ("" = all) and a search
- * text. No building: it is redundant (#118 Decisions).
+ * text. The building is back (#120: "bring maja back").
  */
 export type CurriculumFilter = {
   degreeLevel: string;
   university: string;
+  building: string;
   institute: string;
   query: string;
 };
@@ -20,9 +21,9 @@ const collator = new Intl.Collator("et", { numeric: true });
 /** The different values, in the order they first appear. */
 export const distinct = (values: readonly string[]): string[] => [...new Set(values)];
 
-/** Where a curriculum is taught: "TLÜ › Digitehnoloogiate instituut › Bakalaureuseõpe", without the building (#118). */
-export const curriculumPath = (c: Pick<Curriculum, "university" | "institute" | "degreeLevel">): string =>
-  [c.university, c.institute, c.degreeLevel].join(" › ");
+/** Where a curriculum is taught: "TLÜ › Peamaja › Digitehnoloogiate instituut › Bakalaureuseõpe" (#120). */
+export const curriculumPath = (c: Pick<Curriculum, "university" | "building" | "institute" | "degreeLevel">): string =>
+  [c.university, c.building, c.institute, c.degreeLevel].join(" › ");
 
 /** A curriculum's programme with its specialisation: "Informaatika (Tarkvaraarendus)". */
 export const programmeTitle = (c: Pick<Curriculum, "programme" | "specialisation">): string =>
@@ -40,6 +41,7 @@ export function searchCurricula(catalog: readonly AsioGroup[], filter: Curriculu
     const shown =
       group.degreeLevel === filter.degreeLevel &&
       (!filter.university || group.university === filter.university) &&
+      (!filter.building || group.building === filter.building) &&
       (!filter.institute || group.institute === filter.institute) &&
       (!query ||
         [group.name, group.programme, group.specialisation ?? "", group.asioId, group.programmeCode].some((text) =>

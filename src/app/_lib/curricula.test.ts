@@ -17,7 +17,7 @@ const group = (asioId: string, name: string, change: Partial<AsioGroup> = {}): A
   name,
   programmeCode: asioId.replace(/-.*$/, ""),
   university: "TLÜ",
-  building: "Peahoone",
+  building: "Peamaja",
   institute: "DTI",
   degreeLevel: "Bakalaureuseõpe",
   programme: "Informaatika",
@@ -34,7 +34,7 @@ const CATALOG = [
   group("BFMB-1", "Audiovisuaalne meedia 1. õ.-a.", { programme: "Audiovisuaalne meedia", institute: "BFM", building: "Nova" }),
   group("IFIMM-1", "Infotehnoloogia juhtimine 1. õ.-a.", { programme: "Infotehnoloogia juhtimine", degreeLevel: "Magistriõpe" }),
 ];
-const ALL: CurriculumFilter = { degreeLevel: "Bakalaureuseõpe", university: "", institute: "", query: "" };
+const ALL: CurriculumFilter = { degreeLevel: "Bakalaureuseõpe", university: "", building: "", institute: "", query: "" };
 const titles = (filter: Partial<CurriculumFilter>) => searchCurricula(CATALOG, { ...ALL, ...filter }).map((b) => b.title);
 
 describe("searchCurricula", () => {
@@ -47,13 +47,13 @@ describe("searchCurricula", () => {
       "Informaatika (Tarkvaraarendus)",
       "Infoteadus",
     ]);
-    expect(blocks[1]).toMatchObject({ programmeCode: "IFIFB", path: "TLÜ › DTI › Bakalaureuseõpe" });
+    expect(blocks[1]).toMatchObject({ programmeCode: "IFIFB", path: "TLÜ › Peamaja › DTI › Bakalaureuseõpe" });
     expect(blocks[1].groups.map((g) => g.asioId)).toEqual(["IFIFB-1", "IFIFB-2", "IFIFB-10"]);
   });
 
   it("filters by place", () => {
     expect(titles({ institute: "BFM" })).toEqual(["Audiovisuaalne meedia"]);
-    expect(titles({ university: "TLÜ", institute: "DTI" })).toHaveLength(3);
+    expect(titles({ building: "Peamaja", institute: "DTI" })).toHaveLength(3);
     expect(titles({ university: "EKA" })).toEqual([]);
     expect(titles({ degreeLevel: "Magistriõpe" })).toEqual(["Infotehnoloogia juhtimine"]);
   });
@@ -74,7 +74,7 @@ describe("chosen curricula", () => {
     expect(curriculumOf(CATALOG[3])).toEqual({
       asioId: "IFIFB_ta-1",
       university: "TLÜ",
-      building: "Peahoone",
+      building: "Peamaja",
       institute: "DTI",
       degreeLevel: "Bakalaureuseõpe",
       programme: "Informaatika",
@@ -97,7 +97,7 @@ describe("chosen curricula", () => {
 
     expect(curriculumName(chosen, catalog)).toBe("Informaatika (Tarkvaraarendus) 1. õ.-a.");
     expect(curriculumName(chosen, new Map())).toBe("Informaatika (Tarkvaraarendus)");
-    expect(curriculumPath(chosen)).toBe("TLÜ › DTI › Bakalaureuseõpe");
+    expect(curriculumPath(chosen)).toBe("TLÜ › Peamaja › DTI › Bakalaureuseõpe");
   });
 
   it.each([

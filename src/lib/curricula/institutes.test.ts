@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byCode, instituteOf } from "./institutes";
+import { buildingOf, byCode, instituteOf } from "./institutes";
 
 const rows = byCode([
   { code: "KAALB", university: "TLÜ", institute: "Haridusteaduste instituut" },
@@ -23,5 +23,16 @@ describe("instituteOf", () => {
 
   it("is case-sensitive, as ASIO's codes are", () => {
     expect(instituteOf("kaalb", rows).institute).toBe("teadmata");
+  });
+});
+
+describe("buildingOf (#120)", () => {
+  it.each([
+    ["Haapsalu kolledž", "Haapsalu kolledž"],
+    ["Digitehnoloogiate instituut", "Peamaja"],
+    ["teadmata", "Peamaja"],
+    ["haapsalu kolledž", "Peamaja"],
+  ])("puts institute %s in %s", (institute, building) => {
+    expect(buildingOf(institute)).toBe(building);
   });
 });

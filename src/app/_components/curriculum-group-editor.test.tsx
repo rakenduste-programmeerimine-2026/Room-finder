@@ -73,16 +73,19 @@ describe("CurriculumGroupEditor", () => {
 
   it("clears the place filters when the degree level changes, so the new tab is not empty", async () => {
     const { user } = renderEditor();
-    await user.selectOptions(screen.getByLabelText("Instituut"), "Demo meediainstituut");
+    await user.selectOptions(screen.getByLabelText("Maja"), "Demo maja B");
     await user.click(screen.getByRole("tab", { name: "Magistriõpe" }));
 
-    expect(screen.getByLabelText("Instituut")).toHaveValue("");
+    expect(screen.getByLabelText("Maja")).toHaveValue("");
     expect(blockTitles()).toEqual(["Demo infotehnoloogia juhtimineDEMOINFM"]);
   });
 
-  it("filters by university and institute, not by building (#118), and finds by name or code", async () => {
+  it("filters by university, building (#120) and institute, and finds by name or code", async () => {
     const { user } = renderEditor();
-    expect(screen.queryByLabelText("Maja")).toBeNull();
+    await user.selectOptions(screen.getByLabelText("Maja"), "Demo maja B");
+    expect(blockTitles()).toEqual(["Demo audiovisuaalne meediaDEMOAVM"]);
+
+    await user.selectOptions(screen.getByLabelText("Maja"), "Kõik");
     await user.selectOptions(screen.getByLabelText("Instituut"), "Demo meediainstituut");
     expect(blockTitles()).toEqual(["Demo audiovisuaalne meediaDEMOAVM"]);
 

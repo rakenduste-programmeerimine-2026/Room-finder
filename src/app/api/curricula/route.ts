@@ -2,13 +2,15 @@
  * GET /api/curricula (#48): ASIO's curriculum catalogue for the picker, as the
  * `Curricula` port's groups. Needs the browser's anonymous session, like the
  * other reads (#40). ASIO gives no university, institute or building (#48): the
- * first two come from `curriculum_institutes` (#118), the building stays
- * "teadmata". A group's courses come from the typed course search instead
- * (#48 Decisions: "Typed course search").
+ * first two come from `curriculum_institutes` (#118), the building follows from
+ * the institute (#120). A group's courses come from the typed course search
+ * instead (#48 Decisions: "Typed course search"). The browser never keeps the
+ * answer, so a deploy or an admin's edit shows at once (#120); ASIO's
+ * catalogue is cached on the server.
  */
 import type { AsioGroup } from "@/app/_ports/ports";
 import { catalogueGroups } from "@/lib/asio/catalogue-server";
-import { byCode, instituteOf, UNKNOWN, type InstituteRow, type Place } from "@/lib/curricula/institutes";
+import { buildingOf, byCode, instituteOf, type InstituteRow, type Place } from "@/lib/curricula/institutes";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
@@ -34,18 +36,21 @@ export async function GET(): Promise<Response> {
   }
   try {
     const [catalogue, rows] = await Promise.all([catalogueGroups(), places(supabase)]);
-    const groups: AsioGroup[] = catalogue.map((group) => ({
-      asioId: group.code,
-      name: group.name,
-      programmeCode: group.programmeCode,
-      ...instituteOf(group.programmeCode, rows),
-      building: UNKNOWN,
-      degreeLevel: group.degreeLevel,
-      programme: group.programme,
-      ...(group.specialisation ? { specialisation: group.specialisation } : {}),
-      courses: [],
-    }));
-    return Response.json({ groups }, { headers: { "Cache-Control": "private, max-age=3600" } });
+    const groups: AsioGroup[] = catalogue.map((group) => {
+      const place = instituteOf(group.programmeCode, rows);
+      return {
+        asioId: group.code,
+        name: group.name,
+        programmeCode: group.programmeCode,
+        ...place,
+        building: buildingOf(place.institute),
+        degreeLevel: group.degreeLevel,
+        programme: group.programme,
+        ...(group.specialisation ? { specialisation: group.specialisation } : {}),
+        courses: [],
+      };
+    });
+    return Response.json({ groups }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Curriculum catalogue failed", error);
     return Response.json({ error: "Õppekavade nimekirja ei saanud ASIO-st lugeda. Proovi hiljem uuesti." }, { status: 502 });
