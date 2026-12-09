@@ -44,7 +44,7 @@ describe("RoomSyncPanel", () => {
     expect(button()).toBeEnabled();
   });
 
-  it("says nothing about the last sync while it is not known (PLACEHOLDER(#94))", async () => {
+  it("says nothing about the last sync while it is not known (the sync is not configured)", async () => {
     renderPanel(null);
     await settle();
 
@@ -99,9 +99,21 @@ describe("RoomSyncPanel", () => {
     expect(button()).toHaveAttribute("aria-busy", "true");
     expect(status()).toHaveTextContent("Loen ruume ASIOst. See võtab kuni minuti.");
 
-    await act(async () => answer({ refreshed: true, lastSyncedAt: "2026-12-02T10:00:00Z", nextRefreshAt: null }));
+    // As the backend answers since #94: the stored sync time and 24 h after the attempt.
+    await act(async () => answer({ refreshed: true, lastSyncedAt: "2026-12-02T10:00:40Z", nextRefreshAt: "2026-12-03T10:00:00Z" }));
     expect(onRefreshed).toHaveBeenCalledTimes(1);
     expect(toast.success).toHaveBeenCalledWith("Ruumide nimekiri on ASIOst uuesti loetud.");
+    expect(status()).toHaveTextContent(
+      "Viimati uuendatud 2. detsember 2026 12:00. Uuesti saab uuendada alates 3. detsember 2026 12:00.",
+    );
+    expect(button()).toBeDisabled();
+  });
+
+  it("keeps the button off after a refresh even if the backend gives no next time", async () => {
+    backend.roomSync.refresh = async () => ({ refreshed: true, lastSyncedAt: "2026-12-02T10:00:00Z", nextRefreshAt: null });
+    renderPanel({ lastSyncedAt: "2026-11-30T06:00:00Z", nextRefreshAt: null });
+    await settle();
+    await press();
     expect(status()).toHaveTextContent("Viimati uuendatud 2. detsember 2026 12:00. Uuesti saab uuendada 24 tunni pärast.");
     expect(button()).toBeDisabled();
   });

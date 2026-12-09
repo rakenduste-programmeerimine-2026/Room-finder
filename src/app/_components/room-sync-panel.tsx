@@ -15,7 +15,8 @@ const when = (instant: UtcInstant) => `${formatTallinnDate(instant)} ${formatTal
 /**
  * #55: when the room list was last read from ASIO, and a refresh for everyone, at most once per
  * 24 hours (#54). After a refresh that ran the button stays off while the room group editor is
- * open, because the backend does not say when the next one is allowed (#94). Opened again, the
+ * open; the backend also says from when the next one is allowed, and the state read when the
+ * editor opens again keeps the button off until then (#94). While the state is not known, the
  * button is on, and a press the backend refuses shows from when it is allowed.
  */
 export function RoomSyncPanel({ onRefreshed }: RoomSyncPanelProps) {

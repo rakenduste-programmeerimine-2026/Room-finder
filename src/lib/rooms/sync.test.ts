@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AsioRoom } from "@/lib/asio/types";
 import { createMemoryRoomStore } from "./memory-store";
 import { roomStoreContract } from "./store.contract";
-import { isDue, refreshRooms, semesterStartsBetween, syncIfDue, toUtcInstant } from "./sync";
+import { isDue, nextRefreshAt, readSyncState, refreshRooms, semesterStartsBetween, syncIfDue, toUtcInstant, type RoomCatalogueStore } from "./sync";
 
 roomStoreContract(async (rooms) => createMemoryRoomStore(rooms));
 
@@ -75,7 +75,7 @@ describe("refreshRooms", () => {
   it("refreshes, then refuses for 24 h and says when the next one is possible", async () => {
     const store = createMemoryRoomStore();
     const first = await refreshRooms({ store, fetchRoomList: async () => list, now: () => "2026-11-29T10:00:00Z" });
-    expect(first).toEqual({ refreshed: true, lastSyncedAt: "2026-11-29T10:00:00Z", nextRefreshAt: null });
+    expect(first).toEqual({ refreshed: true, lastSyncedAt: "2026-11-29T10:00:00Z", nextRefreshAt: "2026-11-30T10:00:00Z" });
     const fetchRoomList = vi.fn(async () => list);
     const again = await refreshRooms({ store, fetchRoomList, now: () => "2026-11-30T09:59:59Z" });
     expect(again).toEqual({ refreshed: false, lastSyncedAt: "2026-11-29T10:00:00Z", nextRefreshAt: "2026-11-30T10:00:00Z" });
@@ -83,10 +83,69 @@ describe("refreshRooms", () => {
     expect((await refreshRooms({ store, fetchRoomList, now: () => "2026-11-30T10:00:00Z" })).refreshed).toBe(true);
   });
 
+  it("answers a refresh that ran with the stored sync time and the next allowed time (#94)", async () => {
+    // ASIO takes a while: the attempt is claimed at 10:00:00, the list is stored at 10:00:40.
+    const times = ["2026-11-29T10:00:00Z", "2026-11-29T10:00:40Z"];
+    const store = createMemoryRoomStore();
+    const answer = await refreshRooms({ store, fetchRoomList: async () => list, now: () => times.shift()! });
+    expect(answer).toEqual({ refreshed: true, lastSyncedAt: "2026-11-29T10:00:40Z", nextRefreshAt: "2026-11-30T10:00:00Z" });
+    expect((await store.state()).lastSyncedAt).toBe(answer.lastSyncedAt); // what a later read says
+  });
+
   it("shares the 24 h with the lazy sync: a refresh right after it is refused", async () => {
     const store = createMemoryRoomStore();
     await syncIfDue({ store, fetchRoomList: async () => list, now: () => "2026-11-29T10:00:00Z" });
     expect((await refreshRooms({ store, fetchRoomList: async () => list, now: () => "2026-11-29T12:00:00Z" })).refreshed).toBe(false);
+  });
+});
+
+describe("nextRefreshAt (#94)", () => {
+  it.each([
+    ["never tried", null, "2026-11-29T10:00:00Z", null],
+    ["right after an attempt", "2026-11-29T10:00:00Z", "2026-11-29T10:00:00Z", "2026-11-30T10:00:00Z"],
+    ["a second before 24 h", "2026-11-29T10:00:00Z", "2026-11-30T09:59:59Z", "2026-11-30T10:00:00Z"],
+    ["at 24 h, which the claim allows", "2026-11-29T10:00:00Z", "2026-11-30T10:00:00Z", null],
+    ["after 24 h", "2026-11-29T10:00:00Z", "2026-12-05T00:00:00Z", null],
+    ["across Tallinn's spring change: 24 h, not one calendar day", "2027-03-27T10:00:00Z", "2027-03-28T00:00:00Z", "2027-03-28T10:00:00Z"],
+    ["as Postgres returns it", "2026-11-29T10:00:00.500+00:00", "2026-11-29T11:00:00Z", "2026-11-30T10:00:00Z"],
+  ] as const)("%s", (_name, lastAttemptAt, now, next) => {
+    expect(nextRefreshAt(lastAttemptAt, now)).toBe(next);
+  });
+});
+
+describe("readSyncState (#94)", () => {
+  const storeWith = (state: Awaited<ReturnType<RoomCatalogueStore["state"]>>): RoomCatalogueStore => ({
+    ...createMemoryRoomStore(),
+    state: async () => state,
+  });
+
+  it("reads the state as UTC instants without starting a sync", async () => {
+    const store = storeWith({ lastSyncedAt: "2026-11-29T10:00:40.123+00:00", lastAttemptAt: "2026-11-29T10:00:00+00:00" });
+    expect(await readSyncState(store, "2026-11-29T12:00:00Z")).toEqual({
+      lastSyncedAt: "2026-11-29T10:00:40Z",
+      nextRefreshAt: "2026-11-30T10:00:00Z",
+    });
+  });
+
+  it("says never synced and allowed now for a new store", async () => {
+    expect(await readSyncState(createMemoryRoomStore(), "2026-11-29T12:00:00Z")).toEqual({ lastSyncedAt: null, nextRefreshAt: null });
+  });
+
+  it("keeps the last sync after a failed attempt, and waits 24 h from the attempt", async () => {
+    const store = storeWith({ lastSyncedAt: "2026-11-01T08:00:00Z", lastAttemptAt: "2026-11-29T10:00:00Z" });
+    expect(await readSyncState(store, "2026-11-29T12:00:00Z")).toEqual({
+      lastSyncedAt: "2026-11-01T08:00:00Z",
+      nextRefreshAt: "2026-11-30T10:00:00Z",
+    });
+  });
+
+  it("agrees with a refresh that ran", async () => {
+    const store = createMemoryRoomStore();
+    const answer = await refreshRooms({ store, fetchRoomList: async () => list, now: () => "2026-11-29T10:00:00Z" });
+    expect(await readSyncState(store, "2026-11-29T10:00:00Z")).toEqual({
+      lastSyncedAt: answer.lastSyncedAt,
+      nextRefreshAt: answer.nextRefreshAt,
+    });
   });
 });
 

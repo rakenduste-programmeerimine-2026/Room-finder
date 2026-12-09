@@ -8,7 +8,16 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { readRoomClasses, RoomClassError } from "./classes";
 import { RoomSyncError } from "./plan";
 import { createSupabaseRoomStore } from "./supabase-store";
-import { refreshRooms, syncIfDue, toUtcInstant, type RefreshAnswer, type RoomCatalogueStore, type SyncDeps } from "./sync";
+import {
+  readSyncState,
+  refreshRooms,
+  syncIfDue,
+  toUtcInstant,
+  type RefreshAnswer,
+  type RoomCatalogueStore,
+  type SyncDeps,
+  type SyncState,
+} from "./sync";
 
 /**
  * ASIO's room list, read fresh: never from the shared cache, so a refresh is never hours old.
@@ -91,6 +100,31 @@ async function refreshOnce(deps: Parameters<typeof handleRefresh>[0]): Promise<R
       return { ok: false, error: "ASIO ruumide nimekiri tundub poolik, seega jäeti see kasutamata. Proovi homme uuesti." };
     }
     return { ok: false, error: "Ruumide nimekirja uuendamine ebaõnnestus. Proovi homme uuesti." };
+  }
+}
+
+export type SyncStateResult = { ok: true; state: SyncState | null } | { ok: false; error: string };
+
+/**
+ * The sync state for GET /api/rooms/sync (#94): the same for everyone and not personal, so no
+ * session. The state is null while the sync is not configured (no secret key), which the UI shows
+ * as not known; a failed read gives the user's message in Estonian, details only in the log.
+ */
+export async function handleSyncState(
+  deps: { store: () => RoomCatalogueStore; now?: () => string } = { store: roomStore },
+): Promise<SyncStateResult> {
+  let store: RoomCatalogueStore;
+  try {
+    store = deps.store();
+  } catch (error) {
+    if (error instanceof NotConfiguredError) return { ok: true, state: null };
+    throw error;
+  }
+  try {
+    return { ok: true, state: await readSyncState(store, (deps.now ?? now)()) };
+  } catch (error) {
+    console.error("Room sync state read failed", error);
+    return { ok: false, error: "Ruumide nimekirja uuendamise aega ei õnnestunud lugeda." };
   }
 }
 
