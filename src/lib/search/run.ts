@@ -19,13 +19,15 @@ export type RunPorts = {
   nextSemesterStart: UtcInstant;
   /** Where the details of a failure go; never the user. */
   log?: (message: string, error: unknown) => void;
+  /** The clock for the result's check time (#96); `Date.now` unless a test sets it. */
+  now?: () => number;
 };
 
 export async function runSearch(loaded: LoadedSearch, ports: RunPorts): Promise<"done" | "failed"> {
   const { store, log = (message, error) => console.error(message, error) } = ports;
   try {
     const outcome = await search(loaded.request, ports);
-    await store.finish(loaded.id, toStoredResult(loaded, outcome.result, ports.nextSemesterStart));
+    await store.finish(loaded.id, toStoredResult(loaded, outcome.result, ports.nextSemesterStart, outcome.checkedAt));
     return "done";
   } catch (error) {
     log(`Search ${loaded.id} failed`, error);

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createSearchSource } from "@/lib/asio/source";
 import { asioWeeksCovering } from "@/lib/asio/tallinn";
 import type { AsioBooking, AsioPort, AsioResource } from "@/lib/asio/types";
@@ -197,6 +197,50 @@ describe("search", () => {
     const outcome = await search(request(), ports(asio.port));
     expect(outcome.recalculations).toBe(1);
     expect(outcome.result.best).toMatchObject({ room: 1, start: "2026-12-01T08:00:00Z" });
+  });
+
+  it("says when it began to read the winner's pages fresh (#96)", async () => {
+    const asio = fakeAsio({ rooms: { "DEMO-A": [], "DEMO-B": [] } });
+    const now = vi.fn(() => Date.parse("2026-12-01T06:00:05Z"));
+    const outcome = await search(request(), { ...ports(asio.port), now });
+    expect(outcome.checkedAt).toBe("2026-12-01T06:00:05Z");
+    expect(now).toHaveBeenCalledTimes(1); // only the final check reads the clock
+  });
+
+  it("keeps the earlier time of a page checked before a recalculation (#96)", async () => {
+    // The group's week is read fresh in the first check, at 06:00:05; ASIO never reads it fresh
+    // again in this search (#23), so the answer after the recalculation is only that fresh.
+    const asio = fakeAsio({
+      rooms: { "DEMO-A": [], "DEMO-B": [] },
+      groups: { "DEMO-1": [] },
+      freshRooms: { "DEMO-A": [at("2026-12-01", "08:00", "10:00")] },
+    });
+    const times = [Date.parse("2026-12-01T06:00:05Z"), Date.parse("2026-12-01T06:00:20Z")];
+    const outcome = await search(request({ curricula: [{ groups: ["DEMO-1"], courses: null }] }), { ...ports(asio.port), now: () => times.shift()! });
+    expect(outcome.recalculations).toBe(1);
+    expect(outcome.result.best).toMatchObject({ room: 1 });
+    expect(outcome.checkedAt).toBe("2026-12-01T06:00:05Z");
+  });
+
+  it("takes the later time when no page was checked before (#96)", async () => {
+    const asio = fakeAsio({
+      rooms: { "DEMO-A": [], "DEMO-B": [] },
+      freshRooms: { "DEMO-A": [at("2026-12-01", "08:00", "10:00")] },
+    });
+    const times = [Date.parse("2026-12-01T06:00:05Z"), Date.parse("2026-12-01T06:00:20Z")];
+    const outcome = await search(request(), { ...ports(asio.port), now: () => times.shift()! });
+    expect(outcome.recalculations).toBe(1);
+    expect(outcome.checkedAt).toBe("2026-12-01T06:00:20Z");
+  });
+
+  it("checks nothing and has no check time when nothing fits (#96)", async () => {
+    const asio = fakeAsio({ rooms: { "DEMO-A": [at("2026-12-01", "06:00", "18:00")], "DEMO-B": [at("2026-12-01", "06:00", "18:00")] } });
+    const now = vi.fn(() => Date.parse("2026-12-01T06:00:05Z"));
+    const outcome = await search(request(), { ...ports(asio.port), now });
+    expect(outcome.result.best).toBeNull();
+    expect(outcome.checkedAt).toBeNull();
+    expect(now).not.toHaveBeenCalled();
+    expect(asio.loads.some((load) => load.endsWith(":fresh"))).toBe(false);
   });
 
   it("fails clearly after two recalculations", async () => {

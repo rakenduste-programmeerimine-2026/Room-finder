@@ -23,6 +23,8 @@ export type StoredResult = {
   best: { room_code: string; start: UtcInstant; end: UtcInstant; score: number } | null;
   unsuitable_groups: { curriculum: StoredCurriculum; course?: StoredCourse; conflicts: { start: UtcInstant; end: UtcInstant }[] }[];
   warnings: "next_semester"[];
+  /** When the final ASIO check read the oldest of best's pages (#96); null when nothing fits. */
+  checked_at: UtcInstant | null;
 };
 
 /** The columns of a search row the matching needs. */
@@ -92,9 +94,14 @@ export function toRequest(row: SearchRow, rooms: RoomRow[]): LoadedSearch {
 /**
  * The stored result (data model 5.5). The next-semester warning is set when
  * any requested range ends after the cut-off (#20 Decisions: "Range ends after
- * cut-off (Recommended)").
+ * cut-off (Recommended)"). `checkedAt` is the search's fresh check (#96).
  */
-export function toStoredResult(loaded: LoadedSearch, result: MatchResult, nextSemesterStart: UtcInstant): StoredResult {
+export function toStoredResult(
+  loaded: LoadedSearch,
+  result: MatchResult,
+  nextSemesterStart: UtcInstant,
+  checkedAt: UtcInstant | null,
+): StoredResult {
   const { request, curricula } = loaded;
   const best = result.best && {
     room_code: request.rooms[result.best.room].code,
@@ -113,5 +120,5 @@ export function toStoredResult(loaded: LoadedSearch, result: MatchResult, nextSe
   const reaches = request.timeWindows.some((period) =>
     period.days.some((day) => day.ranges.some((range) => range.end > nextSemesterStart)), // slots lie inside their range
   );
-  return { best, unsuitable_groups, warnings: reaches ? ["next_semester"] : [] };
+  return { best, unsuitable_groups, warnings: reaches ? ["next_semester"] : [], checked_at: best ? checkedAt : null };
 }

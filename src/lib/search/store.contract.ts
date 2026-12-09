@@ -14,7 +14,7 @@ export function searchStoreContract(
     read: (id: string) => Promise<{ status: string; result?: unknown; error?: string | null }>;
   }>,
 ): void {
-  const result: StoredResult = { best: null, unsuitable_groups: [], warnings: [] };
+  const result: StoredResult = { best: null, unsuitable_groups: [], warnings: [], checked_at: null };
 
   describe("SearchStore contract", () => {
     it("claims a pending search once; a second claim is refused", async () => {

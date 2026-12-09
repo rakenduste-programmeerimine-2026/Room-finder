@@ -53,4 +53,5 @@ Initial state: Rooms. Final states: Done, Failed.
 ## Unknowns
 
 - A fresh page that shows a class cancelled may make another start better, but the search keeps its answer (#23: a cancelled class only improves the answer).
+- Done gives the result's check time (`checkedAt`, stored as `checked_at`, #96): when the final check began to read the oldest of the winner's pages fresh. A page read fresh in an earlier check is not read again (#23), so after a recalculation it keeps that check's time. [UNDERSTANDING] #96 Unconfirmed decisions.
 - Reading stops only through the source's budget and deadlines (240 s for search loads, 250 s for the final check, counted from the request's start); the core has no deadline of its own.
