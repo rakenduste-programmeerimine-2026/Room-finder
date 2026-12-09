@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AdminLoginForm, AdminSignOutButton, LOGIN_MESSAGES } from "./admin-login-form";
@@ -73,6 +74,24 @@ describe("AdminLoginForm", () => {
     expect(auth.signOut).toHaveBeenCalledOnce();
     expect(screen.getByRole("alert")).toHaveTextContent(LOGIN_MESSAGES.notAdmin);
     expect(router.replace).not.toHaveBeenCalled();
+  });
+});
+
+describe("AdminLoginForm before hydration (#110)", () => {
+  it("posts, so a native submit never puts the email and password in the URL", () => {
+    const { container } = render(<AdminLoginForm auth={fakeAuth(null) as never} />);
+    expect(container.querySelector("form")?.getAttribute("method")).toBe("post");
+  });
+
+  it("keeps the button disabled in the server HTML, before React has hydrated", () => {
+    const html = renderToString(<AdminLoginForm auth={fakeAuth(null) as never} />);
+    expect(html).toMatch(/<button type="submit" disabled=""/);
+    expect(html).toContain('method="post"');
+  });
+
+  it("enables the button once React runs the form", () => {
+    render(<AdminLoginForm auth={fakeAuth(null) as never} />);
+    expect(screen.getByRole("button", { name: "Logi sisse" })).toBeEnabled();
   });
 });
 
