@@ -148,7 +148,7 @@ describe("Searches adapter: status", () => {
           },
         ],
         warnings: ["next_semester"],
-        checkedAt: null, // PLACEHOLDER(#96)
+        checkedAt: null, // stored before #96, without checked_at
       },
     });
     const checked = { ...result, checked_at: "2026-11-29T10:01:00Z" };
