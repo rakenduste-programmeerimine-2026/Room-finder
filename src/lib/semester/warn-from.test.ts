@@ -75,7 +75,7 @@ describe("nextWarnFrom", () => {
     expect(await nextWarnFrom(setting, "2026-12-01T10:00:00Z")).toBe("2027-05-01T21:00:00Z");
   });
 
-  it("uses the fallback while there is no storage (PLACEHOLDER #82)", async () => {
+  it("uses the fallback when no date is set", async () => {
     expect(await nextWarnFrom(unsetSafeUntil, "2026-12-01T10:00:00Z")).toBe(SEP_2027);
   });
 });
