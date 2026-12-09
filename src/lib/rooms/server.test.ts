@@ -50,12 +50,14 @@ describe("handleSyncState (#94)", () => {
   it("reads the state without a session and without starting a sync", async () => {
     const store = createMemoryRoomStore();
     await handleRefresh({ userId: async () => "u1", store: () => store, fetchRoomList: async () => list, now: at });
-    const fetchRoomList = vi.fn();
+    const claim = vi.spyOn(store, "claimAttempt");
+    const apply = vi.spyOn(store, "apply");
     expect(await handleSyncState({ store: () => store, now: () => "2026-11-29T12:00:00Z" })).toEqual({
       ok: true,
       state: { lastSyncedAt: "2026-11-29T10:00:00Z", nextRefreshAt: "2026-11-30T10:00:00Z" },
     });
-    expect(fetchRoomList).not.toHaveBeenCalled();
+    expect(claim).not.toHaveBeenCalled();
+    expect(apply).not.toHaveBeenCalled();
   });
 
   it("answers not known while there is no secret key in the server environment (#57)", async () => {
