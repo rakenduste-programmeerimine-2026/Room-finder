@@ -1,6 +1,27 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from "vitest";
-import { HTTP_DEFAULTS, createPageFetcher, decodeWindows1252, retryAfterMs, roomClassUrl, roomListUrl, weekUrl } from "./http";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  ASIO_BASE,
+  HTTP_DEFAULTS,
+  RELAY_ERROR_HEADER,
+  RELAY_SECRET_HEADER,
+  RELAY_TIMEOUT_HEADER,
+  createPageFetcher,
+  decodeWindows1252,
+  relayFromEnv,
+  requestTarget,
+  retryAfterMs,
+  roomClassUrl,
+  roomListUrl,
+  weekUrl,
+} from "./http";
+
+// Fetchers read the relay from the environment when made; a developer's shell must not change these tests.
+beforeEach(() => {
+  vi.stubEnv("ASIO_RELAY_URL", "");
+  vi.stubEnv("ASIO_RELAY_SECRET", "");
+});
+afterEach(() => vi.unstubAllEnvs());
 
 const page = (body: Uint8Array | string, init: ResponseInit = {}) =>
   new Response(typeof body === "string" ? body : new Uint8Array(body), init);
@@ -212,5 +233,134 @@ describe("createPageFetcher, cases found by the test audit", () => {
     else await expect(fetchPage("u")).rejects.toMatchObject({ kind: "http" });
     expect(fetch).toHaveBeenCalledTimes(retries ? 2 : 1);
     if (wait !== null) expect(sleep).toHaveBeenCalledWith(wait);
+  });
+});
+
+describe("relayFromEnv (#107)", () => {
+  it.each([
+    [{}, null],
+    [{ ASIO_RELAY_URL: "" }, null],
+    [{ ASIO_RELAY_URL: "   ", ASIO_RELAY_SECRET: "s" }, null],
+    [{ ASIO_RELAY_URL: " https://relay.example.ee/asio-relay.php ", ASIO_RELAY_SECRET: " s " }, { url: "https://relay.example.ee/asio-relay.php", secret: "s" }],
+    // A URL without a secret is kept, so requests fail loudly instead of going straight to ASIO.
+    [{ ASIO_RELAY_URL: "https://relay.example.ee/r.php" }, { url: "https://relay.example.ee/r.php", secret: "" }],
+  ])("%j → %j", (env, relay) => {
+    expect(relayFromEnv(env)).toEqual(relay);
+  });
+});
+
+describe("requestTarget (#107)", () => {
+  const relay = { url: "https://relay.example.ee/asio-relay.php", secret: "s3cret" };
+
+  it("goes straight to ASIO without a relay", () => {
+    const target = requestTarget(roomListUrl(), null);
+    expect(target.url).toBe(roomListUrl());
+    expect(target.headers).not.toHaveProperty(RELAY_SECRET_HEADER);
+  });
+
+  it("sends ASIO's query string to the relay unchanged, percent escapes included", () => {
+    const url = `${ASIO_BASE}?kt=co&subhunt=%DClikool&laji=%25%7C%7C%25`;
+    const target = requestTarget(url, relay);
+    expect(target.url).toBe(`${relay.url}?kt=co&subhunt=%DClikool&laji=%25%7C%7C%25`);
+    expect(target.headers[RELAY_SECRET_HEADER]).toBe("s3cret");
+    expect(target.headers["User-Agent"]).toContain("Room-finder");
+  });
+
+  it.each([ASIO_BASE, `${ASIO_BASE}?`])("sends %s without a query as the bare relay URL", (url) => {
+    expect(requestTarget(url, relay).url).toBe(relay.url);
+  });
+
+  it.each([
+    "https://example.com/?x=1",
+    "https://asio.tlu.ee/asio/other.php?kt=tila",
+    `${ASIO_BASE}x?kt=tila`,
+    `http://asio.tlu.ee/asio/kalenterit2/index.php?kt=tila`,
+  ])("refuses to send %s through the relay", (url) => {
+    expect(() => requestTarget(url, relay)).toThrow(expect.objectContaining({ kind: "relay" }));
+  });
+
+  it.each([
+    [8_000, "7500"],
+    [500, "0"],
+    [100, "0"],
+  ])("tells the relay to wait %i ms minus the margin", (timeoutMs, header) => {
+    expect(requestTarget(roomListUrl(), relay, timeoutMs).headers[RELAY_TIMEOUT_HEADER]).toBe(header);
+  });
+
+  it.each([
+    ["http://relay.example.ee/r.php", false],
+    ["ftp://relay.example.ee/r.php", false],
+    ["not a url", false],
+    ["http://127.0.0.1:8080/r.php", true],
+    ["http://localhost/r.php", true],
+    ["https://relay.example.ee/r.php", true],
+  ])("relay URL %s is allowed: %s", (url, allowed) => {
+    const run = () => requestTarget(roomListUrl(), { url, secret: "s" });
+    if (allowed) expect(run).not.toThrow();
+    else expect(run).toThrow(expect.objectContaining({ kind: "relay" }));
+  });
+
+  it("refuses a relay without a secret, and never names a secret in the message", () => {
+    expect(() => requestTarget(roomListUrl(), { url: relay.url, secret: "" })).toThrow(expect.objectContaining({ kind: "relay" }));
+    try {
+      requestTarget("https://example.com/", relay);
+    } catch (error) {
+      expect((error as Error).message).not.toContain("s3cret");
+    }
+  });
+});
+
+describe("createPageFetcher through the relay (#107)", () => {
+  const relay = { url: "https://relay.example.ee/asio-relay.php", secret: "s3cret" };
+  const refused = (status: number) => new Response("no", { status, headers: { [RELAY_ERROR_HEADER]: "refused" } });
+
+  function viaRelay(responses: Response[]) {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => responses.shift() ?? new Response("", { status: 599 }));
+    const sleep = vi.fn(async () => {});
+    return { fetch, sleep, fetchPage: createPageFetcher({ fetch, sleep, relay }) };
+  }
+
+  it("asks the relay with the secret and decodes ASIO's windows-1252 bytes", async () => {
+    const { fetch, fetchPage } = viaRelay([page(new Uint8Array([0x8a, 0x9e]))]);
+    expect(await fetchPage(roomListUrl())).toBe("Šž");
+    const [url, init] = fetch.mock.calls[0];
+    expect(url).toBe(`${relay.url}?kt=tila&laji=%25%7C%7C%25&guest=intranet%2Ftu&lang=est`);
+    expect((init?.headers as Record<string, string>)[RELAY_SECRET_HEADER]).toBe("s3cret");
+    expect((init?.headers as Record<string, string>)[RELAY_TIMEOUT_HEADER]).toBe(String(HTTP_DEFAULTS.timeoutMs - 500));
+  });
+
+  it("names the relay when it does not answer", async () => {
+    const fetchPage = createPageFetcher({ relay, sleep: async () => {}, fetch: vi.fn(async () => Promise.reject(new Error("ECONNREFUSED"))) });
+    await expect(fetchPage(roomListUrl())).rejects.toMatchObject({ kind: "network", message: expect.stringContaining("relay") });
+  });
+
+  it.each([401, 403, 405, 414, 500])("fails at once on the relay's own %i, without a retry", async (status) => {
+    const { fetch, fetchPage } = viaRelay([refused(status)]);
+    await expect(fetchPage(roomListUrl())).rejects.toMatchObject({ kind: "relay" });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([502, 504])("retries the relay's %i once, as ASIO's 5xx", async (status) => {
+    const { fetch, fetchPage } = viaRelay([refused(status), page("ok")]);
+    expect(await fetchPage(roomListUrl())).toBe("ok");
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("treats a 403 passed on from ASIO (no relay header) as ASIO's answer", async () => {
+    const { fetchPage } = viaRelay([new Response("geoblocked", { status: 403 })]);
+    await expect(fetchPage(roomListUrl())).rejects.toMatchObject({ kind: "http", message: "ASIO answered 403" });
+  });
+
+  it("passes ASIO's Retry-After on 503 through the relay", async () => {
+    const { sleep, fetchPage } = viaRelay([new Response("", { status: 503, headers: { "Retry-After": "2" } }), page("ok")]);
+    expect(await fetchPage(roomListUrl())).toBe("ok");
+    expect(sleep).toHaveBeenCalledWith(2000);
+  });
+
+  it("does not ask anything when the relay has no secret", async () => {
+    const fetch = vi.fn();
+    const fetchPage = createPageFetcher({ fetch, relay: { url: relay.url, secret: "" } });
+    await expect(fetchPage(roomListUrl())).rejects.toMatchObject({ kind: "relay" });
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

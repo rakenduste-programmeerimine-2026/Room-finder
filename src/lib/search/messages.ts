@@ -44,6 +44,8 @@ function message(error: unknown): string {
         return "ASIO ei vasta praegu. Proovi mõne minuti pärast uuesti.";
       case "layout":
         return "ASIO lehekülg on muutunud ja seda ei saa lugeda. Anna sellest meeskonnale teada.";
+      case "relay":
+        return "Ühendus ASIOga on valesti seadistatud. Anna sellest meeskonnale teada.";
     }
   }
   if (error instanceof MatchError) {
