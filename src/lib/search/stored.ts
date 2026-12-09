@@ -36,8 +36,12 @@ export type SearchRow = {
   curricula: unknown;
 };
 
-/** A room as `rooms` stores it; `capacity` is null when ASIO does not give one (#64, #49). */
-export type RoomRow = { code: string; capacity: number | null; complexity: Complexity };
+/**
+ * A room as `rooms_effective` gives it (#69): the admin's capacity over ASIO's, null when neither
+ * is known (#64, #49); the effective booking type; inactive when ASIO no longer lists it or its
+ * class is not synced.
+ */
+export type RoomRow = { code: string; capacity: number | null; complexity: Complexity; active: boolean };
 
 export type LoadedSearch = { id: string; request: SearchRequest; curricula: StoredCurriculum[] };
 
@@ -52,6 +56,12 @@ export function toRequest(row: SearchRow, rooms: RoomRow[]): LoadedSearch {
   if (unknown.length > 0) {
     throw new SearchError("rooms_not_in_catalogue", `No rooms rows for ${unknown.join(", ")}`, unknown);
   }
+  // Inactive rooms are left out; only when none is left does the search fail (the backend role,
+  // 2026-12-09: "Leave inactive out (Recommended)").
+  const active = codes.filter((code) => byCode.get(code)!.active);
+  if (active.length === 0) {
+    throw new SearchError("rooms_inactive", `Every room is inactive: ${codes.join(", ")}`, codes);
+  }
   const curricula = (row.curricula ?? []) as StoredCurriculum[];
   if (curricula.some((c) => !c.asio_id)) {
     throw new SearchError("curriculum_without_asio_id", "A curriculum has no asio_id");
@@ -64,11 +74,10 @@ export function toRequest(row: SearchRow, rooms: RoomRow[]): LoadedSearch {
       attendees: row.attendees,
       weights: row.complexity_weights as SearchRequest["weights"],
       timeWindows: row.time_windows as TimeWindows,
-      rooms: codes.map((code) => {
+      rooms: active.map((code) => {
         const { capacity, complexity } = byCode.get(code)!;
         // An unknown capacity counts as 0, so the room is searched without an attendee count and
         // left out with one, until an admin sets it (#49 Decisions: "Admin only (Recommended)").
-        // PLACEHOLDER(#69, #74): then read coalesce(capacity_override, capacity).
         return { code, capacity: capacity ?? 0, complexity };
       }),
       // A curriculum item is one ASIO study-year group (#32), read as it is (#23).

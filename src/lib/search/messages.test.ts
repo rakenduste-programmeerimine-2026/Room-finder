@@ -11,6 +11,7 @@ describe("errorMessage", () => {
     "unstable",
     "rooms_not_in_asio",
     "rooms_not_in_catalogue",
+    "rooms_inactive",
     "curriculum_without_asio_id",
     "not_configured",
     "deadline",

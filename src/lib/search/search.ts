@@ -46,6 +46,7 @@ export type SearchErrorCode =
   | "unstable"
   | "rooms_not_in_asio" // details: the room codes
   | "rooms_not_in_catalogue" // details: the room codes
+  | "rooms_inactive" // every chosen room is inactive; details: the room codes
   | "curriculum_without_asio_id"
   | "not_configured"
   | "deadline"; // no time left for the solver (`solverUntil`)

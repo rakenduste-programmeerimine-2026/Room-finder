@@ -7,7 +7,7 @@ import { toRequest, type RoomRow, type SearchRow } from "./stored";
 import { createMemorySearchStore, type SearchStore } from "./store";
 
 const day = { start: "2026-11-30T22:00:00Z", end: "2026-12-01T22:00:00Z" };
-const rooms: RoomRow[] = [{ code: "DEMO-101", capacity: 20, complexity: "google_form" }];
+const rooms: RoomRow[] = [{ code: "DEMO-101", capacity: 20, complexity: "google_form", active: true }];
 const row: SearchRow = {
   id: "s1",
   duration_minutes: 60,

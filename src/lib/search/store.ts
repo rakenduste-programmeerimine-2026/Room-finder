@@ -3,6 +3,7 @@
  * key (data model Q11): clients may not update `status`, `result` or `error`.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Complexity } from "@/lib/matching/types";
 import type { Database } from "@/lib/supabase/database.types";
 import type { RoomRow, SearchRow, StoredResult } from "./stored";
 
@@ -57,8 +58,16 @@ export async function loadPendingSearch(client: Client, id: string): Promise<Pen
   if (!row) return null;
   if (row.status !== "pending") return "not_pending";
   const codes = (row.room_items as { room_code: string }[]).map((item) => item.room_code);
-  const { data: rooms, error: roomsError } = await client.from("rooms").select("code, capacity, complexity").in("code", codes);
+  // The effective values (#69): the admins' capacity, class rules and overrides apply at once.
+  const { data, error: roomsError } = await client.from("rooms_effective").select("code, capacity, complexity, active").in("code", codes);
   if (roomsError) throw new Error(`Could not read the rooms of search ${id}: ${roomsError.message}`);
+  // A view's columns are all nullable in the generated types; the view never gives null for these.
+  const rooms = data.map((room) => ({
+    code: room.code!,
+    capacity: room.capacity,
+    complexity: room.complexity as Complexity,
+    active: room.active === true,
+  }));
   return { row, rooms };
 }
 

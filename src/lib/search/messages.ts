@@ -25,6 +25,8 @@ function message(error: unknown): string {
         return `Neid ruume ASIOs ei ole: ${list}. Eemalda need ruumide grupist.`;
       case "rooms_not_in_catalogue":
         return `Neid ruume ruumide nimekirjas ei ole: ${list}. Eemalda need ruumide grupist.`;
+      case "rooms_inactive":
+        return `Ükski valitud ruum ei ole enam kasutusel: ${list}. Vali ruumide grupist teised ruumid.`;
       case "curriculum_without_asio_id":
         return "Ühel õppekaval puudub ASIO kood. Vali õppekavad uuesti.";
       case "not_configured":
