@@ -70,13 +70,15 @@ export type SyncDeps = {
   now: () => UtcInstant;
 };
 
-async function sync({ fetchRoomList, store, now }: SyncDeps): Promise<RoomSyncPlan["counts"]> {
+/** Reads ASIO's list and stores it; returns the stored sync time. */
+async function sync({ fetchRoomList, store, now }: SyncDeps): Promise<UtcInstant> {
   const rules = await store.classRules();
   const unsynced = Object.keys(rules).filter((name) => !rules[name].synced);
   const [list, current] = await Promise.all([fetchRoomList(unsynced), store.syncedRooms()]);
   const plan = planRoomSync(current, list, rules);
-  await store.apply(plan, now());
-  return plan.counts;
+  const syncedAt = now();
+  await store.apply(plan, syncedAt);
+  return syncedAt;
 }
 
 /** When the room list is read: syncs if due and no attempt was made in the last 24 h. */
@@ -89,25 +91,39 @@ export async function syncIfDue(deps: SyncDeps): Promise<"synced" | "not_due" | 
   return "synced";
 }
 
-export type RefreshAnswer = {
-  refreshed: boolean;
+export type SyncState = {
   /** When the list was last synced (UTC), or null if never. */
   lastSyncedAt: UtcInstant | null;
   /** When the next refresh is allowed (UTC), or null if now. */
   nextRefreshAt: UtcInstant | null;
 };
 
+export type RefreshAnswer = SyncState & { refreshed: boolean };
+
+/**
+ * The next refresh is allowed 24 h after the last attempt, by anyone (#54). Null once that has
+ * come: the store's claim includes the gap's end (data model 4.6).
+ */
+export function nextRefreshAt(lastAttemptAt: UtcInstant | null, now: UtcInstant): UtcInstant | null {
+  if (lastAttemptAt === null) return null;
+  const next = Date.parse(lastAttemptAt) + SYNC_RULES.attemptGapMs;
+  return next > Date.parse(now) ? toUtcInstant(next) : null;
+}
+
+/** The sync state as the UI shows it (#94), without starting a sync. */
+export async function readSyncState(store: RoomCatalogueStore, now: UtcInstant): Promise<SyncState> {
+  const { lastSyncedAt, lastAttemptAt } = await store.state();
+  return { lastSyncedAt: lastSyncedAt && toUtcInstant(lastSyncedAt), nextRefreshAt: nextRefreshAt(lastAttemptAt, now) };
+}
+
 /** A user's refresh: at most one per 24 h for everyone together. */
 export async function refreshRooms(deps: SyncDeps): Promise<RefreshAnswer> {
   const at = deps.now();
   if (!(await deps.store.claimAttempt(at, SYNC_RULES.attemptGapMs))) {
-    const { lastSyncedAt, lastAttemptAt } = await deps.store.state();
-    return {
-      refreshed: false,
-      lastSyncedAt: lastSyncedAt && toUtcInstant(lastSyncedAt),
-      nextRefreshAt: lastAttemptAt && toUtcInstant(Date.parse(lastAttemptAt) + SYNC_RULES.attemptGapMs),
-    };
+    return { refreshed: false, ...(await readSyncState(deps.store, at)) };
   }
-  await sync(deps);
-  return { refreshed: true, lastSyncedAt: at, nextRefreshAt: null };
+  // The attempt is stamped `at`, so the next refresh is allowed 24 h later (#94); the list is
+  // stored when ASIO has answered, which a later read also says.
+  const syncedAt = await sync(deps);
+  return { refreshed: true, lastSyncedAt: syncedAt, nextRefreshAt: nextRefreshAt(at, at) };
 }

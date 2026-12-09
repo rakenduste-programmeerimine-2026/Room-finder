@@ -19,7 +19,7 @@ describe("handleRefresh", () => {
       ok: true,
       refreshed: true,
       lastSyncedAt: "2026-11-29T10:00:00Z",
-      nextRefreshAt: null,
+      nextRefreshAt: "2026-11-30T10:00:00Z",
     });
   });
 
@@ -91,7 +91,7 @@ describe("handleRefresh's onRefreshed (the catalogue refresh, #48)", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const store = createMemoryRoomStore();
     const result = await handleRefresh({ ...base, store: () => store, onRefreshed: () => { throw new Error("tag"); } });
-    expect(result).toEqual({ ok: true, refreshed: true, lastSyncedAt: "2026-11-29T10:00:00Z", nextRefreshAt: null });
+    expect(result).toEqual({ ok: true, refreshed: true, lastSyncedAt: "2026-11-29T10:00:00Z", nextRefreshAt: "2026-11-30T10:00:00Z" });
     expect(log).toHaveBeenCalledWith("Refresh side effect failed", expect.any(Error));
   });
 });
