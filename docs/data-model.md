@@ -307,6 +307,19 @@ The migration seeds #68's defaults with `on conflict do nothing`, so a changed r
 
 Admins change a rule with a plain `update room_class_rules set complexity, restricted, synced where asio_class = …` under row level security (see section 6); 0 rows updated means no such class. Backend: `AdminStore.saveClassRule()`.
 
+### 4.11 `curriculum_institutes` (#118)
+
+Where a curriculum is taught: one row per ASIO programme code, with its university and institute. ASIO gives neither (#48), so the rows come from tlu.ee's programme list (`tlu.ee/erialad`), matched to ASIO's catalogue by programme name and degree level, and are seeded in the migration (#118 Decisions: "add them to the database"; a one-off scrape, not a sync).
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| `code` | `text` | not null (PK) | | ASIO programme code or its base, e.g. `KAALB`. 1–32 characters, trimmed. |
+| `university` | `text` | not null | | `TLÜ`, or `Tallinna Ülikooli kolledž` for Haapsalu kolledž's programmes. 1–200 characters, trimmed. |
+| `institute` | `text` | not null | | One of the six institutes, or `Haapsalu kolledž`. 1–200 characters, trimmed. |
+| `created_at`, `updated_at` | `timestamptz` | not null | `now()` | `updated_at` by trigger. |
+
+The seed has 139 codes; 14 are inferred from sibling programmes because tlu.ee no longer lists them (#118 Unconfirmed decisions). `A-ERASMUS` and `A-üld` are university-wide and have no row. `/api/curricula` looks a group's programme code up exactly, then by its base before the first "-" or space (`instituteOf` in `src/lib/curricula/institutes.ts`); no row gives `TLÜ` and `teadmata`. If the table cannot be read, the picker still answers with `teadmata`. The building stays `teadmata`: the UI no longer shows it (#118 Decisions: "remove maja from the ui in that view as it's redundant").
+
 ## 5. JSON shapes
 
 The TypeScript types below describe the JSON; the generated `src/lib/supabase/database.types.ts` types these columns only as `Json`. Typed helpers and the application's validation (zod or similar) are a backend decision. The database checks the structure that protects integrity; the application gives friendly error messages.
@@ -329,8 +342,8 @@ type CourseRef = { code: string; name: string };
 type CurriculumItem = {
   asio_id?: string;        // the ASIO study-year group, e.g. "IFIFB-1"; required in practice: the UI always sets it (#32), and a search fails without it (#23, **Unconfirmed**)
   university: string;      // "TLÜ"
-  building: string;        // "Peahoone"; "teadmata" from ASIO until admins fill it (#48, #73)
-  institute: string;       // "DTI"; "teadmata" from ASIO until admins fill it (#48, #73)
+  building: string;        // "teadmata": ASIO does not give it, and the UI no longer shows it (#118)
+  institute: string;       // "Digitehnoloogiate instituut", from curriculum_institutes (4.11); "teadmata" if the code has no row
   degree_level: string;    // "Bakalaureuseõpe"; from ASIO: its tab label, e.g. "Bakalaureuse ja integr.õpe" (#48)
   programme: string;       // eriala, "Informaatika"
   specialisation?: string; // suund, "Tarkvaraarendus"
@@ -343,8 +356,8 @@ type CurriculumItems = CurriculumItem[]; // index 0 = most important not to over
 [
   {
     "university": "TLÜ",
-    "building": "Peahoone",
-    "institute": "DTI",
+    "building": "teadmata",
+    "institute": "Digitehnoloogiate instituut",
     "degree_level": "Bakalaureuseõpe",
     "programme": "Informaatika",
     "specialisation": "Tarkvaraarendus",
@@ -439,7 +452,7 @@ type Result = {
   "best": { "room_code": "A-543", "start": "2026-12-01T14:00:00Z", "end": "2026-12-01T15:30:00Z", "score": 0.92 },
   "unsuitable_groups": [
     {
-      "curriculum": { "university": "TLÜ", "building": "Peahoone", "institute": "DTI", "degree_level": "Bakalaureuseõpe", "programme": "Informaatika" },
+      "curriculum": { "university": "TLÜ", "building": "teadmata", "institute": "Digitehnoloogiate instituut", "degree_level": "Bakalaureuseõpe", "programme": "Informaatika" },
       "conflicts": [{ "start": "2026-12-01T14:15:00Z", "end": "2026-12-01T15:45:00Z" }]
     }
   ],
@@ -463,6 +476,7 @@ The database only checks that `result` is a JSON object; its content belongs to 
 | `rooms` | `select` | Everyone signed in can read, inactive rooms too. No insert, update or delete from clients; admins write the overrides only through `set_room_overrides()` and `set_room_capacity()` (4.10). |
 | `rooms_effective` (view) | `select` | `security_invoker`: the policies of `rooms` and `room_class_rules` apply. `anon` has no access. |
 | `room_class_rules` | `select`, `update (complexity, restricted, synced)` | Select: everyone signed in. Update: `using` and `with check` `(select is_admin())`. No insert or delete from clients: rows come from the migration's seed and `apply_room_sync()`. |
+| `curriculum_institutes` | `select`, `insert`, `update (university, institute)`, `delete` | Select: everyone signed in. Insert, update, delete: `(select is_admin())`. `anon` has no access. |
 | `room_sync_state` | none | RLS on, no policies. Only the service role, through the functions in 4.6 and 4.7; admins write `semester_safe_until` through `set_semester_safe_until()` (4.8) and the event type decisions through the functions in 4.9; everyone reads `semester_safe_until` through `get_semester_safe_until()`. |
 | `saved_groups` | `select`, `insert`, `update (name, items)`, `delete` | All four: `owner_id = (select auth.uid())`. Another user's rows are invisible and unchangeable. |
 | `searches` | `select`, `insert`, `update (name)`, `delete` | All four: owner only. The insert check also requires `status = 'pending'`, `result is null`, `error is null`, so a client cannot fake a result. `status`, `result`, `error` are changed by the server code with the service role; `started_at` only by its trigger (4.3). |
@@ -499,7 +513,7 @@ The database only checks that `result` is a JSON object; its content belongs to 
 | Q3 | Default complexity weights and meaning | 1 = no penalty, 0 = excluded (#22); values in 5.3; one weight per class per search, no per-room override. | Backend |
 | Q4 | Are `rooms.event_types` needed? | Yes, to link a room to suitable event types and to seed the popularity list; can be dropped if unused. | Backend |
 | Q5 | Source of semester dates for the next-semester warning | **Answered (#20):** "Admin sets a date", with a fallback ("no warn untill 2 months before"). ~~Code constant or environment variable, or read from ASIO. Not a table.~~ The admin's date is `room_sync_state.semester_safe_until` (#82, 4.6); the rule is in `src/lib/semester/`. The copies in #23 and #54 switch to it after #20 is merged. | Backend |
-| Q6 | Source of the curriculum and course list | **Answered (#48):** read live from ASIO; the database stores only the user's choices. A curriculum item is one ASIO group (#32); the picker lists every group of the degree-level tabs. ASIO has no course list per group, so courses come from ASIO's course search by code or name ("Typed course search"). ASIO gives no institute or building: they are "teadmata" and the university "TLÜ" until admins fill them ("\"teadmata\" now, admins fill later (Recommended)", #73). | Backend |
+| Q6 | Source of the curriculum and course list | **Answered (#48):** read live from ASIO; the database stores only the user's choices. A curriculum item is one ASIO group (#32); the picker lists every group of the degree-level tabs. ASIO has no course list per group, so courses come from ASIO's course search by code or name ("Typed course search"). ASIO gives no institute or building. The university and institute now come from `curriculum_institutes` (4.11, #118); the building stays "teadmata" and is no longer shown. | Backend |
 | Q7 | History of results | Searches stay until the owner deletes them; no automatic clean-up. | Team |
 | Q8 | Event length and attendee count | New columns `duration_minutes` (required) and `attendees` (optional); not in the task text but needed by the solver and the capacity data. | Backend |
 | Q9 | Production room catalogue | **Answered (#54):** "beginning of semester, once a month with the option to request a refresh in the frontend once a day", "Lazy, no scheduler", "Keep, mark inactive". Database side built in #53 (4.1, 4.6, 4.7); the backend's sync is not merged yet. | Backend |

@@ -42,7 +42,6 @@ const MESSAGES: Record<GroupIssue, string> = {
 
 const PLACES = [
   ["university", "Ülikool"],
-  ["building", "Maja"],
   ["institute", "Instituut"],
 ] as const;
 
@@ -60,7 +59,6 @@ export function CurriculumGroupEditor({ catalog, group, groups, onSaved, onCance
   const [filter, setFilter] = useState<CurriculumFilter>({
     degreeLevel: "",
     university: "",
-    building: "",
     institute: "",
     query: "",
   });
@@ -91,7 +89,7 @@ export function CurriculumGroupEditor({ catalog, group, groups, onSaved, onCance
   const full = chosen.length >= MAX_GROUP_ITEMS;
   // The place filters list the open tab's values, so a new tab starts without them.
   const selectLevel = (degreeLevel: string) =>
-    setFilter({ ...filter, degreeLevel, university: "", building: "", institute: "" });
+    setFilter({ ...filter, degreeLevel, university: "", institute: "" });
   const choose = (asioGroup: AsioGroup, on: boolean) =>
     setChosen(on ? [...chosen, curriculumOf(asioGroup)] : chosen.filter((c) => c.asioId !== asioGroup.asioId));
 
@@ -130,7 +128,7 @@ export function CurriculumGroupEditor({ catalog, group, groups, onSaved, onCance
 
           <div role="tabpanel" id={`${id}-panel`} aria-labelledby={tabId(id, levels.indexOf(level))}
             className="flex flex-col gap-4">
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2">
               {PLACES.map(([key, text]) => (
                 <div key={key} className="flex flex-col gap-2">
                   <label htmlFor={`${id}-${key}`} className={label}>{text}</label>

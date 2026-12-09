@@ -14,6 +14,31 @@ export type Database = {
   }
   public: {
     Tables: {
+      curriculum_institutes: {
+        Row: {
+          code: string
+          created_at: string
+          institute: string
+          university: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          code: string
+          created_at?: string
+          institute: string
+          university: string
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          institute?: string
+          university?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       room_class_rules: {
         Row: {
           asio_class: string
