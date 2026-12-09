@@ -73,7 +73,7 @@ export function fromStoredResult(stored: StoredResult): SearchResult {
       conflicts: g.conflicts,
     })),
     warnings: stored.warnings ?? [],
-    checkedAt: stored.checked_at ?? null, // PLACEHOLDER(#96): the backend does not store it yet
+    checkedAt: stored.checked_at ?? null, // results stored before #96 have none
   };
 }
 

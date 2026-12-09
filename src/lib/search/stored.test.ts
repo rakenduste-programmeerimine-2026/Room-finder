@@ -113,7 +113,7 @@ describe("toStoredResult", () => {
   };
 
   it("names the room by code and returns each curriculum and course as stored", () => {
-    expect(toStoredResult(loaded, result, "2027-02-01T22:00:00Z")).toEqual({
+    expect(toStoredResult(loaded, result, "2027-02-01T22:00:00Z", "2026-11-29T10:01:00Z")).toEqual({
       best: { room_code: "DEMO-101", start: "2026-12-01T08:00:00Z", end: "2026-12-01T09:00:00Z", score: 0.42 },
       unsuitable_groups: [
         { curriculum: items[0], course: { code: "DEM6001.DT", name: "Demo aine" }, conflicts: [conflict] },
@@ -121,11 +121,19 @@ describe("toStoredResult", () => {
         { curriculum: items[1], conflicts: [conflict] },
       ],
       warnings: [],
+      checked_at: "2026-11-29T10:01:00Z",
     });
   });
 
-  it("answers no time when nothing fits", () => {
-    expect(toStoredResult(loaded, { best: null, clashes: [] }, "2027-02-01T22:00:00Z")).toEqual({ best: null, unsuitable_groups: [], warnings: [] });
+  it("answers no time and no check time when nothing fits", () => {
+    expect(toStoredResult(loaded, { best: null, clashes: [] }, "2027-02-01T22:00:00Z", null)).toEqual({
+      best: null,
+      unsuitable_groups: [],
+      warnings: [],
+      checked_at: null,
+    });
+    // A check time with no best is not stored: nothing was checked.
+    expect(toStoredResult(loaded, { best: null, clashes: [] }, "2027-02-01T22:00:00Z", "2026-11-29T10:01:00Z").checked_at).toBeNull();
   });
 
   it.each([
@@ -134,6 +142,6 @@ describe("toStoredResult", () => {
     ["reaches one second into it", "2026-12-01T12:00:01Z", "2026-12-01T12:00:00Z", ["next_semester"]],
   ])("warns when a range %s", (_name, rangeEnd, nextStart, warnings) => {
     const reaching = toRequest(row({ time_windows: windows(rangeEnd) }), rooms);
-    expect(toStoredResult(reaching, { best: null, clashes: [] }, nextStart).warnings).toEqual(warnings);
+    expect(toStoredResult(reaching, { best: null, clashes: [] }, nextStart, null).warnings).toEqual(warnings);
   });
 });

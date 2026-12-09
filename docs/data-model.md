@@ -430,6 +430,7 @@ type Result = {
     conflicts: Interval[];         // its class times that overlap best
   }[];
   warnings?: ("next_semester")[];
+  checked_at?: UtcInstant | null; // when the final ASIO check began to read the oldest of best's pages (#96)
 };
 ```
 
@@ -442,9 +443,12 @@ type Result = {
       "conflicts": [{ "start": "2026-12-01T14:15:00Z", "end": "2026-12-01T15:45:00Z" }]
     }
   ],
-  "warnings": []
+  "warnings": [],
+  "checked_at": "2026-11-29T10:01:00Z"
 }
 ```
+
+`checked_at` is null when nothing fits, since nothing is checked then. Results stored before #96 have no `checked_at`, so readers treat a missing one as null.
 
 The database only checks that `result` is a JSON object; its content belongs to the backend and is documented here for the frontend.
 

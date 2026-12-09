@@ -35,10 +35,16 @@ function claimed() {
 describe("runSearch", () => {
   it("saves the result of a search that finds a time", async () => {
     const store = claimed();
-    expect(await runSearch(loaded, { asio: asio(), solver: enumerationSolver, store, nextSemesterStart: "2027-02-01T22:00:00Z" })).toBe("done");
+    const now = () => Date.parse("2026-11-29T10:01:00Z");
+    expect(await runSearch(loaded, { asio: asio(), solver: enumerationSolver, store, nextSemesterStart: "2027-02-01T22:00:00Z", now })).toBe("done");
     expect(store.get("s1")).toMatchObject({
       status: "done",
-      result: { best: { room_code: "DEMO-101", start: "2026-12-01T08:00:00Z", end: "2026-12-01T09:00:00Z" }, unsuitable_groups: [], warnings: [] },
+      result: {
+        best: { room_code: "DEMO-101", start: "2026-12-01T08:00:00Z", end: "2026-12-01T09:00:00Z" },
+        unsuitable_groups: [],
+        warnings: [],
+        checked_at: "2026-11-29T10:01:00Z", // #96
+      },
     });
   });
 

@@ -215,7 +215,7 @@ describe("SearchResultView", () => {
     );
   });
 
-  it("says only how old the ASIO data may be while the check time is not known (PLACEHOLDER(#96))", () => {
+  it("says only how old the ASIO data may be without a check time (a result stored before #96)", () => {
     renderResult({ ...empty, checkedAt: null });
     expect(bestCard()).toHaveTextContent("ASIO andmed on kuni 2 tundi vanad.");
     expect(bestCard()).not.toHaveTextContent("kontrolliti");

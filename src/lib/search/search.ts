@@ -18,7 +18,7 @@ import { MINUTE, toInstant } from "@/lib/matching/intervals";
 import { match } from "@/lib/matching/match";
 import { buildProblem, type SolverProblem } from "@/lib/matching/problem";
 import type { Solver } from "@/lib/matching/solver";
-import { MatchError, type Complexity, type MatchInput, type MatchResult } from "@/lib/matching/types";
+import { MatchError, type Complexity, type MatchInput, type MatchResult, type UtcInstant } from "@/lib/matching/types";
 import { curriculumClasses, roomBusy } from "./map";
 
 /** A ranked room as the database describes it. */
@@ -39,6 +39,11 @@ export type SearchOutcome = {
   /** Rounds of reading, and how often the final check made the search start over. */
   rounds: number;
   recalculations: number;
+  /**
+   * When the final check began to read the oldest of the winner's pages fresh (#96): the answer
+   * is at least that fresh. Null when nothing fits, since nothing is checked then.
+   */
+  checkedAt: UtcInstant | null;
 };
 
 export type SearchErrorCode =
@@ -88,10 +93,10 @@ const roomKey = (roomId: string, monday: string): Key => `r|${roomId}|${monday}`
 
 export async function search(
   request: SearchRequest,
-  ports: { asio: AsioPort; solver: Solver },
+  ports: { asio: AsioPort; solver: Solver; now?: () => number },
   limits = SEARCH_LIMITS,
 ): Promise<SearchOutcome> {
-  const { asio, solver } = ports;
+  const { asio, solver, now = Date.now } = ports;
   const duration = request.durationMinutes * MINUTE;
 
   // Rooms: by exact code in ASIO's room list; one ASIO does not list fails
@@ -114,6 +119,9 @@ export async function search(
     );
     keys.forEach((key, i) => pages.set(key, loaded[i]));
   };
+  // When each page's first fresh read began. The source never reads a week fresh twice in a
+  // search (#23), so after a recalculation a page checked before keeps its earlier time.
+  const freshSince = new Map<Key, number>();
 
   // The optimistic input: every page not read yet is empty.
   const weeksOf = new Map<number, string[]>();
@@ -198,18 +206,22 @@ export async function search(
 
     const best = outcome.result.best;
     if (best === null) {
-      return { result: outcome.result, rounds, recalculations };
+      return { result: outcome.result, rounds, recalculations, checkedAt: null };
     }
 
     // The final check (#23 Decisions: "All winner's pages"): read them past the
     // cache; start over when the room is now booked or the clash cost rose.
     const before = clashAt(optimistic(), best.start, best.end);
+    const checkStart = now();
+    for (const key of outcome.keys) if (!freshSince.has(key)) freshSince.set(key, checkStart);
     await read(outcome.keys, true);
     const input = optimistic();
     const roomNowBooked = input.rooms[best.room].busy.some((b) => b.start < best.end && best.start < b.end);
     if (!roomNowBooked && clashAt(input, best.start, best.end) <= before) {
       const room = rooms[best.room].index;
-      return { result: { ...outcome.result, best: { ...best, room } }, rounds, recalculations };
+      // The answer is as fresh as its oldest page (#96); the winner always has its room's page.
+      const checkedAt = toInstant(Math.min(...outcome.keys.map((key) => freshSince.get(key)!)));
+      return { result: { ...outcome.result, best: { ...best, room } }, rounds, recalculations, checkedAt };
     }
     if (recalculations === limits.maxRecalculations) {
       throw new SearchError("unstable", "ASIO changed while the search was checking its answer; try again in a moment.");
