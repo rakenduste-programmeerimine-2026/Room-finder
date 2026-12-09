@@ -126,12 +126,16 @@ describe("class rules from the store (#74)", () => {
   const room = (code: string, asioClass: string): AsioRoom => ({ id: code, code, capacity: 20, restricted: false, asioClass });
   const listed = [room("A-1", "ARV"), room("V-1", "VÄLIS")];
 
-  it("asks ASIO for the pages of the classes that are not synced, and leaves their places out", async () => {
+  it("asks ASIO for the pages of the classes that are not synced, and stores their places with their class", async () => {
     const store = createMemoryRoomStore();
     const fetchRoomList = vi.fn<(unsynced: string[]) => Promise<AsioRoom[]>>(async () => listed);
     await refreshRooms({ store, fetchRoomList, now: () => "2026-12-02T10:00:00Z" });
     expect(fetchRoomList).toHaveBeenCalledWith(["VÄLIS"]);
-    expect(store.rows().map((r) => r.code)).toEqual(["A-1"]);
+    // Listed, so active here; rooms_effective reads V-1 as inactive by its class (#69).
+    expect(store.rows().map((r) => [r.code, r.asioClass, r.active])).toEqual([
+      ["A-1", "ARV", true],
+      ["V-1", "VÄLIS", true],
+    ]);
   });
 
   it("follows an admin's rules: VÄLIS synced, ARV not (\"Editable for all\")", async () => {
@@ -143,7 +147,10 @@ describe("class rules from the store (#74)", () => {
     const fetchRoomList = vi.fn<(unsynced: string[]) => Promise<AsioRoom[]>>(async () => listed);
     await refreshRooms({ store, fetchRoomList, now: () => "2026-12-02T10:00:00Z" });
     expect(fetchRoomList).toHaveBeenCalledWith(["ARV"]);
-    expect(store.rows()).toEqual([expect.objectContaining({ code: "V-1", restricted: true, asioClass: "VÄLIS" })]);
+    expect(store.rows()).toEqual([
+      expect.objectContaining({ code: "A-1", restricted: false, asioClass: "ARV" }),
+      expect.objectContaining({ code: "V-1", restricted: true, asioClass: "VÄLIS" }),
+    ]);
   });
 
   it("asks for no required page when every class is synced", async () => {

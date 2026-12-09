@@ -16,7 +16,7 @@ const row: SearchRow = {
   time_windows: [{ source: "tool", ...day, days: [{ ...day, ranges: [{ start: "2026-12-01T08:00:00Z", end: "2026-12-01T10:00:00Z" }] }] }],
   curricula: null,
 };
-const rooms: RoomRow[] = [{ code: "DEMO-101", capacity: 20, complexity: "google_form" }];
+const rooms: RoomRow[] = [{ code: "DEMO-101", capacity: 20, complexity: "google_form", active: true }];
 
 function deps(overrides: Partial<StartDeps> = {}) {
   const store = createMemorySearchStore();
@@ -32,7 +32,7 @@ describe("startRun", () => {
     const { store, deps: d } = deps();
     const answer = await startRun(ID, d);
     expect(answer).toMatchObject({ status: 202, body: { id: ID } });
-    expect(answer.status === 202 && answer.run?.loaded.request.rooms).toEqual(rooms);
+    expect(answer.status === 202 && answer.run?.loaded.request.rooms).toEqual(rooms.map(({ code, capacity, complexity }) => ({ code, capacity, complexity })));
     expect(store.get(ID)?.status).toBe("running");
   });
 

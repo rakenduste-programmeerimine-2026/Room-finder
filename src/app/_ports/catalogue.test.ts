@@ -5,15 +5,19 @@ import { createEventTypesAdapter, createRoomsAdapter } from "./catalogue";
 function fakeClient(options: { session?: boolean; rooms?: unknown[]; popularity?: unknown[]; error?: string } = {}) {
   const signIn = vi.fn(async () => ({ data: { user: { id: "u1" } }, error: null }));
   const error = options.error ? { message: options.error } : null;
+  const read: string[] = [];
   const client = {
     auth: {
       getClaims: async () => ({ data: options.session ? { claims: { sub: "u1" } } : null }),
       signInAnonymously: signIn,
     },
-    from: () => ({ select: async () => ({ data: error ? null : (options.rooms ?? []), error }) }),
+    from: (table: string) => {
+      read.push(table);
+      return { select: async () => ({ data: error ? null : (options.rooms ?? []), error }) };
+    },
     rpc: async () => ({ data: error ? null : (options.popularity ?? []), error }),
   };
-  return { client: () => client as never, signIn };
+  return { client: () => client as never, signIn, read };
 }
 
 describe("Rooms adapter", () => {
@@ -27,6 +31,7 @@ describe("Rooms adapter", () => {
       event_types: ["loeng"],
       restricted: true,
       active: false,
+      asio_class: "NOU",
     };
     const { client } = fakeClient({ session: true, rooms: [row] });
     expect(await createRoomsAdapter(client).list()).toEqual([
@@ -39,10 +44,16 @@ describe("Rooms adapter", () => {
         eventTypes: ["loeng"],
         restricted: true,
         active: false,
-        asioClass: null, // PLACEHOLDER(#69)
+        asioClass: "NOU",
         note: null, // PLACEHOLDER(#100)
       },
     ]);
+  });
+
+  it("reads the effective values, so admins' rules and overrides apply (#69)", async () => {
+    const { client, read } = fakeClient({ session: true });
+    await createRoomsAdapter(client).list();
+    expect(read).toEqual(["rooms_effective"]);
   });
 
   it("gives a browser without a session its anonymous session before reading (#40: cookie session on page load)", async () => {

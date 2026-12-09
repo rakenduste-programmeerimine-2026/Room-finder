@@ -16,7 +16,7 @@ export function roomStoreContract(make: (rooms: SyncedRoom[]) => Promise<RoomCat
         {
           release: [],
           deactivate: [{ code: "DEMO-1", clearAsioId: true }],
-          upserts: [{ code: "DEMO-1A", asioId: "1", capacity: null, restricted: true, asioClass: null }],
+          upserts: [{ code: "DEMO-1A", asioId: "1", capacity: null, restricted: true, asioRestricted: true, asioClass: null }],
           counts: { added: 1, updated: 0, renamed: 1, deactivated: 1, leftOut: 0 },
         },
         "2026-11-29T10:00:00Z",
@@ -35,7 +35,7 @@ export function roomStoreContract(make: (rooms: SyncedRoom[]) => Promise<RoomCat
         {
           release: [],
           deactivate: [{ code: "DEMO-2", clearAsioId: false }],
-          upserts: [{ code: "SEED-1", asioId: "7", capacity: 12, restricted: false, asioClass: null }],
+          upserts: [{ code: "SEED-1", asioId: "7", capacity: 12, restricted: false, asioRestricted: false, asioClass: null }],
           counts: { added: 0, updated: 1, renamed: 0, deactivated: 1, leftOut: 0 },
         },
         "2026-11-29T10:00:00Z",
@@ -63,8 +63,8 @@ export function roomStoreContract(make: (rooms: SyncedRoom[]) => Promise<RoomCat
           release: ["DEMO-X", "DEMO-Y"],
           deactivate: [],
           upserts: [
-            { code: "DEMO-X", asioId: "2", capacity: 30, restricted: false, asioClass: null },
-            { code: "DEMO-Y", asioId: "1", capacity: 30, restricted: false, asioClass: null },
+            { code: "DEMO-X", asioId: "2", capacity: 30, restricted: false, asioRestricted: false, asioClass: null },
+            { code: "DEMO-Y", asioId: "1", capacity: 30, restricted: false, asioRestricted: false, asioClass: null },
           ],
           counts: { added: 0, updated: 2, renamed: 0, deactivated: 0, leftOut: 0 },
         },

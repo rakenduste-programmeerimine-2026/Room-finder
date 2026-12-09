@@ -19,8 +19,8 @@ const curriculum = (asio_id: string | undefined, courses?: StoredCourseList): St
 type StoredCourseList = { code: string; name: string }[];
 
 const rooms: RoomRow[] = [
-  { code: "DEMO-101", capacity: 20, complexity: "google_form" },
-  { code: "DEMO-102", capacity: 40, complexity: "institute_permission" },
+  { code: "DEMO-101", capacity: 20, complexity: "google_form", active: true },
+  { code: "DEMO-102", capacity: 40, complexity: "institute_permission", active: true },
 ];
 function row(overrides: Partial<SearchRow> = {}): SearchRow {
   return {
@@ -46,7 +46,7 @@ describe("toRequest", () => {
   });
 
   it("counts an unknown capacity as 0 until an admin sets it (#49 Decisions)", () => {
-    const unknown: RoomRow[] = [{ code: "DEMO-101", capacity: null, complexity: "google_form" }];
+    const unknown: RoomRow[] = [{ code: "DEMO-101", capacity: null, complexity: "google_form", active: true }];
     const { request } = toRequest(row({ room_items: [{ room_code: "DEMO-101" }] }), unknown);
     expect(request.rooms).toEqual([{ code: "DEMO-101", capacity: 0, complexity: "google_form" }]);
   });
@@ -76,6 +76,19 @@ describe("toRequest", () => {
   it("fails, naming them, for room codes `rooms` does not have", () => {
     expect(() => toRequest(row({ room_items: [{ room_code: "DEMO-999" }, { room_code: "DEMO-101" }] }), rooms)).toThrow(
       expect.objectContaining({ code: "rooms_not_in_catalogue", details: ["DEMO-999"] }),
+    );
+  });
+
+  it("leaves inactive rooms out and keeps the order of the rest", () => {
+    const some: RoomRow[] = [rooms[0], { ...rooms[1], active: false }];
+    const { request } = toRequest(row({ room_items: [{ room_code: "DEMO-102" }, { room_code: "DEMO-101" }] }), some);
+    expect(request.rooms.map((r) => r.code)).toEqual(["DEMO-101"]);
+  });
+
+  it("fails, naming them, when every chosen room is inactive", () => {
+    const none: RoomRow[] = rooms.map((r) => ({ ...r, active: false }));
+    expect(() => toRequest(row({ room_items: [{ room_code: "DEMO-102" }, { room_code: "DEMO-101" }] }), none)).toThrow(
+      expect.objectContaining({ code: "rooms_inactive", details: ["DEMO-102", "DEMO-101"] }),
     );
   });
 

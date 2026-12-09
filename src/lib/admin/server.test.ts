@@ -5,10 +5,12 @@ import {
   handleClassRules,
   handleDecideEventType,
   handleEventTypeQueue,
+  handleGetSemesterSafeUntil,
   handleListRooms,
   handleSaveClassRule,
   handleSetRoomCapacity,
   handleSetRoomOverrides,
+  handleSetSemesterSafeUntil,
   NotConfiguredError,
   type AdminDeps,
 } from "./server";
@@ -35,6 +37,8 @@ describe("who may act", () => {
     ["classRules", (d: AdminDeps) => handleClassRules(d)],
     ["saveClassRule", (d: AdminDeps) => handleSaveClassRule(d, "ARV", { complexity: null, restricted: false, synced: true })],
     ["setRoomOverrides", (d: AdminDeps) => handleSetRoomOverrides(d, "A-406", { complexity: "other", restricted: null })],
+    ["getSemesterSafeUntil", (d: AdminDeps) => handleGetSemesterSafeUntil(d)],
+    ["setSemesterSafeUntil", (d: AdminDeps) => handleSetSemesterSafeUntil({ ...d, now: () => "2026-12-09T10:00:00Z" }, "2027-01-04T22:00:00Z")],
   ] as const;
 
   it.each(actions)("%s needs a session", async (_name, act) => {
@@ -48,8 +52,8 @@ describe("who may act", () => {
     expect(memory.decisionOf("Töötuba")).toBeUndefined();
   });
 
-  it.each(actions)("%s says the tools are not set up while the store is missing (PLACEHOLDER #72, #69, #87)", async (_name, act) => {
-    const deps: AdminDeps = { userId: async () => "admin-1", store: () => { throw new NotConfiguredError("x"); } };
+  it.each(actions)("%s says the tools are not set up without Supabase settings, even without a session", async (_name, act) => {
+    const deps: AdminDeps = { userId: async () => null, store: () => { throw new NotConfiguredError("x"); } };
     expect(await act(deps)).toEqual({ ok: false, error: "Administraatori tööriistad ei ole veel seadistatud." });
   });
 
@@ -72,6 +76,8 @@ describe("who may act", () => {
       saveClassRule: async () => { throw new Error("db down"); },
       setRoomOverrides: async () => { throw new Error("db down"); },
       rooms: async () => { throw new Error("db down"); },
+      semesterSafeUntil: async () => { throw new Error("db down"); },
+      setSemesterSafeUntil: async () => { throw new Error("db down"); },
     };
     expect(await act({ userId: async () => "admin-1", store: () => failing })).toEqual({ ok: false, error: "Muudatust ei saanud salvestada. Proovi uuesti." });
     expect(log).toHaveBeenCalledOnce();
@@ -249,5 +255,35 @@ describe("handleSetRoomOverrides", () => {
 
   it.each([["an unknown room", "NOPE-1"], ["a code of 33 characters", "A".repeat(33)]])("says there is no such room for %s", async (_name, code) => {
     expect(await handleSetRoomOverrides(as().deps, code, { complexity: null, restricted: null })).toEqual({ ok: false, error: "Sellise koodiga ruumi ei ole." });
+  });
+});
+
+describe("the next-semester warning date (#82, #102)", () => {
+  const now = () => "2026-12-09T10:00:00Z"; // Wednesday 9 December, 12:00 in Tallinn
+
+  it("reads null until an admin sets a date, then the date", async () => {
+    const { deps } = as();
+    expect(await handleGetSemesterSafeUntil(deps)).toEqual({ ok: true, safeUntil: null });
+    expect(await handleSetSemesterSafeUntil({ ...deps, now }, "2027-01-04T22:00:00Z")).toEqual({ ok: true });
+    expect(await handleGetSemesterSafeUntil(deps)).toEqual({ ok: true, safeUntil: "2027-01-04T22:00:00Z" });
+    expect(await handleSetSemesterSafeUntil({ ...deps, now }, null)).toEqual({ ok: true });
+    expect(await handleGetSemesterSafeUntil(deps)).toEqual({ ok: true, safeUntil: null });
+  });
+
+  it.each([
+    ["tomorrow's Tallinn midnight (winter, +02:00)", "2026-12-09T22:00:00Z", true],
+    ["a summer Tallinn midnight (+03:00)", "2027-06-30T21:00:00Z", true],
+    ["the day after the spring change (29 March 2027)", "2027-03-28T21:00:00Z", true],
+    ["today's Tallinn midnight", "2026-12-08T22:00:00Z", false],
+    ["a past day", "2026-01-01T22:00:00Z", false],
+    ["UTC midnight, which is 02:00 in Tallinn", "2027-01-05T00:00:00Z", false],
+    ["a summer instant with the winter offset", "2027-06-30T22:00:00Z", false],
+    ["text that is no instant", "huomenna", false],
+    ["a number", 1_799_999_999_000, false],
+  ])("takes %s: %s", async (_label, at, ok) => {
+    const { deps } = as();
+    const result = await handleSetSemesterSafeUntil({ ...deps, now }, at);
+    expect(result.ok).toBe(ok);
+    if (!ok) expect(result).toEqual({ ok: false, error: "Hoiatuse kuupäev peab olema tulevikus (Tallinna kesköö) või tühi." });
   });
 });
