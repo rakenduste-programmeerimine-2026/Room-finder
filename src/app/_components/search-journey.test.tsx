@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { toast } from "react-toastify";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { curriculumOf } from "@/app/_lib/curricula";
+import { requestNewSearch } from "@/app/_lib/new-search";
 import { BackendContext } from "@/app/_ports/backend";
 import type { Backend } from "@/app/_ports/ports";
 import { createStubBackend } from "@/app/_ports/stubs";
@@ -100,6 +101,27 @@ describe("SearchJourney", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Uus otsing" })).toHaveFocus();
     expect(screen.getByLabelText("Ürituse tüüp")).toHaveValue("");
     expect(search()).toBeDisabled();
+  });
+
+  it("goes to an empty form from the header, from a result and from an editor without its own way back (#122)", async () => {
+    const user = await renderJourney();
+    await fill(user);
+    await user.click(search());
+    await later(4000);
+
+    act(() => requestNewSearch());
+    expect(screen.getByRole("heading", { level: 1, name: "Uus otsing" })).toHaveFocus();
+    expect(screen.getByLabelText("Ürituse tüüp")).toHaveValue("");
+
+    await user.type(screen.getByLabelText("Ürituse tüüp"), "Koosolek");
+    await user.click(screen.getAllByRole("button", { name: "+ Uus grupp" })[0]);
+    expect(screen.queryByRole("heading", { level: 1, name: "Uus otsing" })).not.toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Leitud ruumid" })).toBeInTheDocument();
+
+    act(() => requestNewSearch());
+    expect(screen.getByRole("heading", { level: 1, name: "Uus otsing" })).toBeVisible();
+    expect(screen.queryByRole("list", { name: "Leitud ruumid" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Ürituse tüüp")).toHaveValue("");
   });
 
   it("says when no time and room fit", async () => {

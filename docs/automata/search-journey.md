@@ -31,6 +31,7 @@ stateDiagram-v2
     Submitting --> Composing: stop waiting
     Result --> Composing: change inputs / new search
     NoResult --> Composing: change inputs / new search
+    note right of Composing: the header's logo, title and "Uus otsing" lead here, empty, from any state (#122)
 ```
 
 ## States
@@ -85,6 +86,7 @@ S is the first local (Europe/Tallinn) date that gets the next-semester warning; 
 | Result | "Uus otsing" | – | Composing, empty inputs | [UNDERSTANDING] |
 | NoResult | "Muuda sisendeid" | – | Composing with the same inputs | [UNDERSTANDING] |
 | NoResult | "Uus otsing" | – | Composing, empty inputs | [UNDERSTANDING] |
+| Any state | the header's logo, title or "Uus otsing" | – | Composing, empty inputs; an editor's unsaved changes and a running search's wait are dropped without asking | [REQUIREMENT #122] "add bugs that uus otsing does nothing nor does the logo or the website title so whatever view you are currently in you are stuck there if there are no secondary buttons". Dropping without asking: [UNDERSTANDING] (#122 Unconfirmed decisions) |
 
 ## CSV upload (inside Composing)
 
@@ -140,7 +142,7 @@ On Checking → Accepted, "Kasuta koos käsitsi sisestatud aegadega" is turned o
 - Waiting, Submitting or Result + page reload or closed tab: can the UI resume by search id, for example `/otsing/<id>`?
 - Submitting + the button pressed twice: the UI sends one search, but does the backend need an idempotency key?
 - Any state + anonymous session lost (new browser, cleared site data): saved groups are not visible any more. Is a warning needed?
-- An editor + leaving with unsaved changes (header link, browser back): ask, or discard? The room group editor is a view inside the page, not its own address, so browser back leaves the app and loses the form (#25 Unconfirmed decisions).
+- An editor + leaving with unsaved changes (header link, browser back): ask, or discard? The header link discards them for now (#122 Unconfirmed decisions). The room group editor is a view inside the page, not its own address, so browser back leaves the app and loses the form (#25 Unconfirmed decisions).
 - Composing + the same group edited in two tabs: which save wins?
 - Accepted + manual times with "Kasuta koos käsitsi sisestatud aegadega" off: the CSV replaces them; is that clear enough to the user?
 - Accepted + manual times: the UI sends the manual periods first and then the file's, and counts both in the summary; it does not merge overlapping ranges (data model 5.4: the solver takes the union) (#33).
