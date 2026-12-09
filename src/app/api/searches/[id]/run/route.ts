@@ -8,7 +8,8 @@ import { after, NextResponse } from "next/server";
 import { createAsioSearch } from "@/lib/asio";
 import { serviceClient, solverFromEnv, solverUntil } from "@/lib/search/config";
 import { runSearch } from "@/lib/search/run";
-import { nextWarnFrom, unsetSafeUntil } from "@/lib/semester/warn-from";
+import { supabaseSafeUntil } from "@/lib/semester/supabase-setting";
+import { nextWarnFrom } from "@/lib/semester/warn-from";
 import { startRun } from "@/lib/search/start";
 import { createSupabaseSearchStore, loadPendingSearch } from "@/lib/search/store";
 import { createClient } from "@/lib/supabase/server";
@@ -28,8 +29,8 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
 
   if (answer.status === 202 && answer.run) {
     const { loaded, store } = answer.run;
-    // The same date the form shows (#20); PLACEHOLDER(#82): the admin's stored date.
-    const nextSemesterStart = await nextWarnFrom(unsetSafeUntil, new Date(startedAt).toISOString().slice(0, 19) + "Z");
+    // The same date the form shows (#20), with the admin's stored date (#82).
+    const nextSemesterStart = await nextWarnFrom(supabaseSafeUntil(client), new Date(startedAt).toISOString().slice(0, 19) + "Z");
     after(() =>
       runSearch(loaded, {
         // The deadlines count from the request's start ("Tighten + stuck rule").
