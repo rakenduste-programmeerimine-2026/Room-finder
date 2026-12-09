@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, useSyncExternalStore, type FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { ADMIN_LOGIN_PATH, ADMIN_PATH, isAdminClaims, type AdminClaims } from "@/lib/supabase/admin-access";
@@ -15,15 +15,25 @@ export const LOGIN_MESSAGES = {
   notAdmin: "Sellel kontol ei ole administraatori õigusi.",
 };
 
+const noSubscribe = () => () => {};
+
+/** False in the server HTML and while hydrating, true once React runs the form. */
+function useHydrated() {
+  return useSyncExternalStore(noSubscribe, () => true, () => false);
+}
+
 /**
  * Admin sign-in with email and password (#72). It replaces the browser's
  * anonymous session; signing out gives the browser a new anonymous one later.
+ * The button stays disabled until hydration and the form posts, so a native
+ * submit never puts the email and password in the URL (#110).
  */
 export function AdminLoginForm({ auth }: { auth?: Auth }) {
   const router = useRouter();
   const id = useId();
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const hydrated = useHydrated();
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -53,7 +63,7 @@ export function AdminLoginForm({ auth }: { auth?: Auth }) {
   }
 
   return (
-    <form onSubmit={submit} noValidate className="flex w-full max-w-sm flex-col gap-4">
+    <form method="post" onSubmit={submit} noValidate className="flex w-full max-w-sm flex-col gap-4">
       <div className="flex flex-col gap-1">
         <label htmlFor={`${id}-email`} className={label}>
           E-post
@@ -71,7 +81,7 @@ export function AdminLoginForm({ auth }: { auth?: Auth }) {
           {message}
         </p>
       )}
-      <button type="submit" disabled={busy} className={primaryButton}>
+      <button type="submit" disabled={busy || !hydrated} className={primaryButton}>
         {busy ? "Login sisse…" : "Logi sisse"}
       </button>
     </form>
