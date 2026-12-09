@@ -6,6 +6,34 @@ päevad ja ajavahemikud (või laadib need CSV-failina) ning valib soovi korral
 õppekavad või ained, mille tundidega üritus kattuda ei tohi. Rakendus kogub
 ASIOst ruumide hõivatud ajad ja pakub välja parima aja ja ruumi.
 
+Töökeskkond: https://room-finder-orpin.vercel.app
+
+## Probleem
+
+TLÜ ürituse korraldaja peab sobiva aja ja ruumi leidmiseks käima ASIOs käsitsi
+läbi mitu ruumi ja mitme õppekava tunniplaanid. See on aeganõudev ja kergesti
+tekib kattumine.
+
+## Ulatus
+
+Üks kasutajateekond: otsinguvorm → otsing → parim aeg ja ruum. Kolm
+põhifunktsiooni:
+
+1. ruumigrupid eelisjärjestusega (salvestatavad);
+2. võimalikud päevad ja ajavahemikud vormist või CSV-failist;
+3. õppekavade ja ainete tundidega kattumise vältimine (ASIO tunniplaanid).
+
+Kontot pole vaja (Supabase'i anonüümne sessioon). Ruumi rakendus ei broneeri,
+vaid näitab, kuidas seda teha. Põhivoost väljas on administraatori paneel
+(ruumiklasside reeglid, ürituse tüüpide kinnitamine, hoiatuskuupäev).
+
+## Edukriteerium
+
+Korraldaja saab ühe otsinguga ürituse jaoks aja ja ruumi, mis ei kattu ASIO
+broneeringute ega valitud õppekavade tundidega ning arvestab ruumide
+eelisjärjestust ja osalejate arvu, ilma ASIOt käsitsi läbi vaatamata. Kui
+sobivat aega pole, ütleb rakendus seda selgelt.
+
 ## Tehnoloogiad
 
 - [Next.js](https://nextjs.org) 16 (App Router, TypeScript)
