@@ -40,6 +40,6 @@ stateDiagram-v2
 
 ## Unknowns
 
-- A rejected type stays rejected however many users use it later; there is no way back to Queued yet. [UNDERSTANDING]
-- Whether an admin may undo an approval. Not asked.
-- `PLACEHOLDER(#87)`: until the review storage exists, today's rule applies in the database: a type is shared once 2 users used it, without approval.
+- A rejected type stays rejected however many users use it later; there is no way back to Queued in the app yet. [UNDERSTANDING]
+- Whether an admin may undo an approval. Not asked. [AUDIT 2026-12-09] The database has `undo_event_type_decision()` and `event_type_decisions()` (#87), but no admin action or panel uses them.
+- [AUDIT 2026-12-09] The review storage exists (#87) and the admin actions use it through the Supabase `AdminStore` (#74): a type used by 2+ users is shared only once an admin approves it.
