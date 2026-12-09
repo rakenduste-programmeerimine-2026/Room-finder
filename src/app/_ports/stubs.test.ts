@@ -31,7 +31,7 @@ describe("stub backend", () => {
     expect(await curricula.searchCourses("zz")).toEqual([]);
   });
 
-  it("refreshes the room list once, then refuses until the next day (PLACEHOLDER #94)", async () => {
+  it("refreshes the room list once, then refuses until the next day, as #54 does", async () => {
     const { roomSync } = createStubBackend();
     expect(await roomSync.state()).toEqual({ lastSyncedAt: "2026-11-30T06:00:00Z", nextRefreshAt: null });
     const first = await roomSync.refresh();

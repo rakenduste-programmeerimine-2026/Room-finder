@@ -179,7 +179,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export function createStubBackend(): Backend {
   // PLACEHOLDER(#23): searches live in memory; the first status check says "running", the next one "done".
   const searches = new Map<string, { input: SearchInput; checks: number }>();
-  // PLACEHOLDER(#94): a made-up last sync; a refresh is allowed once per 24 hours, as in #54.
+  // A made-up last sync for the stand-in; a refresh is allowed once per 24 hours, as in #54.
   let syncState: RoomSyncState = { lastSyncedAt: "2026-11-30T06:00:00Z", nextRefreshAt: null };
 
   return {

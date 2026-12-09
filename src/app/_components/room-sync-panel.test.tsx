@@ -44,7 +44,7 @@ describe("RoomSyncPanel", () => {
     expect(button()).toBeEnabled();
   });
 
-  it("says nothing about the last sync while it is not known (PLACEHOLDER(#94))", async () => {
+  it("says nothing about the last sync while it is not known (the sync is not configured)", async () => {
     renderPanel(null);
     await settle();
 
