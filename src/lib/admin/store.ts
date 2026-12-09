@@ -1,10 +1,11 @@
 /**
  * What the admin Server Actions (#74) need from storage: the port. The Supabase
- * adapter needs #72 (admins, `is_admin()`), #69 (`rooms.capacity_override`) and
- * #87 (event type reviews); until then `createMemoryAdminStore` stands in for
- * tests, and `adminStoreContract` is what the real adapter must pass.
+ * adapter (`supabase-store.ts`) works on #72 (`is_admin()`), #69 (room class
+ * rules, overrides, `rooms_effective`), #82 (the warning date) and #87 (event
+ * type reviews); `createMemoryAdminStore` stands in for tests, and
+ * `adminStoreContract` is what both must pass.
  */
-import type { Complexity } from "@/lib/matching/types";
+import type { Complexity, UtcInstant } from "@/lib/matching/types";
 import type { ClassRule } from "@/lib/rooms/classes";
 import { effectiveRoom, type StoredRoom } from "@/lib/rooms/effective";
 
@@ -64,6 +65,10 @@ export interface AdminStore {
   setRoomOverrides(code: string, overrides: RoomOverrides): Promise<boolean>;
   /** Every room with its effective values, by code. */
   rooms(): Promise<AdminRoom[]>;
+  /** The admin's start of the next-semester warning (#82), or null: not set, the fallback rule applies. */
+  semesterSafeUntil(): Promise<UtcInstant | null>;
+  /** Sets it (the UTC instant of a Tallinn midnight), or clears it with null. */
+  setSemesterSafeUntil(at: UtcInstant | null): Promise<void>;
 }
 
 /** The same key the popularity function uses (#87): case-insensitive, trimmed. */
@@ -84,6 +89,8 @@ export type AdminSeed = {
   seeded?: string[];
   /** Searches' event types and their owners. */
   uses?: { eventType: string; owner: string }[];
+  /** The stored warning date (#82). */
+  semesterSafeUntil?: UtcInstant | null;
 };
 
 /** An in-memory AdminStore for tests; also the reference for the contract. */
@@ -99,6 +106,7 @@ export function createMemoryAdminStore(seed: AdminSeed = {}) {
   const rules = new Map<string, ClassRule>(Object.entries(seed.classRules ?? {}));
   const seeded = new Set((seed.seeded ?? []).map(eventTypeKey));
   const decisions = new Map<string, EventTypeDecision>();
+  let safeUntil = seed.semesterSafeUntil ?? null;
 
   const queue = (): QueuedEventType[] => {
     const byKey = new Map<string, { owners: Set<string>; spellings: Map<string, number> }>();
@@ -166,6 +174,12 @@ export function createMemoryAdminStore(seed: AdminSeed = {}) {
           restrictedOverride: room.restrictedOverride,
           ...effectiveRoom(room, current),
         }));
+    },
+    async semesterSafeUntil() {
+      return safeUntil;
+    },
+    async setSemesterSafeUntil(at) {
+      safeUntil = at;
     },
   };
   return {

@@ -2,8 +2,9 @@
  * The admin actions' logic (#74), apart from Next.js: who may act, what is valid, and the
  * user's message in Estonian (details only in the log). `actions.ts` wires it to Next.js.
  */
-import { COMPLEXITIES, type Complexity } from "@/lib/matching/types";
+import { COMPLEXITIES, type Complexity, type UtcInstant } from "@/lib/matching/types";
 import type { ClassRule } from "@/lib/rooms/classes";
+import { isValidSafeUntil } from "@/lib/semester/warn-from";
 import type { AdminRoom, AdminStore, EventTypeDecision, QueuedEventType, RoomOverrides } from "./store";
 
 /** The limits the database checks (rooms: code 1–32 characters; searches: event type 1–60). */
@@ -15,8 +16,10 @@ export type AdminResult<T = object> = ({ ok: true } & T) | { ok: false; error: s
 
 export type AdminDeps = {
   userId: () => Promise<string | null>;
-  /** Throws NotConfiguredError until #72, #69 and #87 exist. */
+  /** Throws NotConfiguredError when the server has no Supabase settings. */
   store: () => AdminStore;
+  /** The current time; the warning date must be a later day (#102). */
+  now?: () => UtcInstant;
 };
 
 const MESSAGES = {
@@ -32,6 +35,7 @@ const MESSAGES = {
   noClass: "Sellist ruumiklassi ASIO ei loetle.",
   badRule: "Reeglis peab olema keerukusklass või tühi, piiratud jah/ei ja sünkroonitav jah/ei.",
   badOverrides: "Erisustes peab olema keerukusklass või tühi ning piiratud jah, ei või tühi.",
+  badSafeUntil: "Hoiatuse kuupäev peab olema tulevikus (Tallinna kesköö) või tühi.",
 };
 
 const isComplexityOrNull = (value: unknown): value is Complexity | null =>
@@ -41,8 +45,7 @@ const roomCode = (code: unknown) => (typeof code === "string" ? code.trim() : ""
 
 /** Runs `act` for a signed-in admin only; every failure becomes an Estonian message. */
 async function asAdmin<T>(deps: AdminDeps, label: string, act: (store: AdminStore) => Promise<AdminResult<T>>): Promise<AdminResult<T>> {
-  const userId = await deps.userId();
-  if (userId === null) return { ok: false, error: MESSAGES.noSession };
+  // The store first: without Supabase settings there is no session to check either.
   let store: AdminStore;
   try {
     store = deps.store();
@@ -51,6 +54,8 @@ async function asAdmin<T>(deps: AdminDeps, label: string, act: (store: AdminStor
     console.error(`Admin action ${label} could not reach its store`, error);
     return { ok: false, error: MESSAGES.failed };
   }
+  const userId = await deps.userId();
+  if (userId === null) return { ok: false, error: MESSAGES.noSession };
   try {
     if (!(await store.isAdmin(userId))) return { ok: false, error: MESSAGES.notAdmin };
     return await act(store);
@@ -133,6 +138,24 @@ export function handleSetRoomOverrides(deps: AdminDeps, code: unknown, overrides
     }
     const clean: RoomOverrides = { complexity: overrides.complexity, restricted: overrides.restricted as boolean | null };
     if (!(await store.setRoomOverrides(room, clean))) return { ok: false, error: MESSAGES.noRoom };
+    return { ok: true };
+  });
+}
+
+/** The admin's start of the next-semester warning (#82), or null: the fallback rule applies (#20). */
+export function handleGetSemesterSafeUntil(deps: AdminDeps): Promise<AdminResult<{ safeUntil: UtcInstant | null }>> {
+  return asAdmin(deps, "getSemesterSafeUntil", async (store) => ({ ok: true, safeUntil: await store.semesterSafeUntil() }));
+}
+
+/**
+ * Sets the warning date: the UTC instant of the Tallinn midnight of the first warned day, a day
+ * after today (#102); null clears it (#74 "Added 2026-12-01").
+ */
+export function handleSetSemesterSafeUntil(deps: AdminDeps, at: unknown): Promise<AdminResult> {
+  return asAdmin(deps, "setSemesterSafeUntil", async (store) => {
+    const now = (deps.now ?? (() => new Date().toISOString().slice(0, 19) + "Z"))();
+    if (!isValidSafeUntil(at, now)) return { ok: false, error: MESSAGES.badSafeUntil };
+    await store.setSemesterSafeUntil(at);
     return { ok: true };
   });
 }

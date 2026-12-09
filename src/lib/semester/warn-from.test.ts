@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextWarnFrom, unsetSafeUntil, warnFrom } from "./warn-from";
+import { isValidSafeUntil, nextWarnFrom, unsetSafeUntil, warnFrom } from "./warn-from";
 
 // Tallinn midnight in UTC: winter (UTC+2) for 1 Dec and 1 Feb, summer (UTC+3) for 1 Jul and 1 Sep.
 const FEB_2027 = "2027-01-31T22:00:00Z";
@@ -77,5 +77,28 @@ describe("nextWarnFrom", () => {
 
   it("uses the fallback while there is no storage (PLACEHOLDER #82)", async () => {
     expect(await nextWarnFrom(unsetSafeUntil, "2026-12-01T10:00:00Z")).toBe(SEP_2027);
+  });
+});
+
+describe("isValidSafeUntil (#82, #102)", () => {
+  const now = "2026-12-09T10:00:00Z"; // 9 December, 12:00 in Tallinn
+
+  it.each([
+    [null, true], // clears the date
+    ["2026-12-09T22:00:00Z", true], // tomorrow, 00:00 in Tallinn (+02:00)
+    ["2027-03-27T22:00:00Z", true], // 28 March, the day of the spring change: midnight is still +02:00
+    ["2027-03-28T21:00:00Z", true], // 29 March, the first midnight at +03:00
+    ["2027-10-30T21:00:00Z", true], // 31 October, the day of the autumn change: midnight is still +03:00
+    ["2027-10-31T22:00:00Z", true], // 1 November, back at +02:00
+    ["2026-12-08T22:00:00Z", false], // today's midnight: not after today
+    ["2026-12-09T09:59:59Z", false], // a past instant
+    ["2027-03-28T22:00:00Z", false], // 01:00 in Tallinn after the change, not midnight
+    ["2027-01-05T00:00:00Z", false], // UTC midnight
+    ["2027-01-04T22:00:00.000Z", false], // not in the instant form the app stores
+    ["not a date", false],
+    [42, false],
+    [undefined, false],
+  ])("%j: %s", (at, valid) => {
+    expect(isValidSafeUntil(at, now)).toBe(valid);
   });
 });

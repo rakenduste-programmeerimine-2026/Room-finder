@@ -24,8 +24,19 @@ export interface SafeUntilSetting {
   read(): Promise<UtcInstant | null>;
 }
 
-/** PLACEHOLDER(#82): no storage yet, so the fallback rule always applies. */
+/** No stored date: the fallback rule always applies (tests, and builds without Supabase settings). */
 export const unsetSafeUntil: SafeUntilSetting = { read: async () => null };
+
+/**
+ * Whether an admin may store `at` (#82, #102): the UTC instant of a Tallinn midnight whose day is
+ * after today's Tallinn day. Null (clearing the date) is always allowed.
+ */
+export function isValidSafeUntil(at: unknown, now: UtcInstant): at is UtcInstant | null {
+  if (at === null) return true;
+  if (typeof at !== "string" || Number.isNaN(Date.parse(at))) return false;
+  const day = tallinnDateOf(at);
+  return tallinnToUtc(day, 0) === at && day > tallinnDateOf(now);
+}
 
 function midnight(date: LocalDate): UtcInstant {
   const instant = tallinnToUtc(date, 0);

@@ -110,6 +110,15 @@ export function adminStoreContract(make: (seed: AdminSeed) => Promise<AdminStore
       expect(await store.setRoomOverrides("NOPE-1", { complexity: null, restricted: null })).toBe(false);
     });
 
+    it("stores and clears the next-semester warning date (#82)", async () => {
+      const store = await make({});
+      expect(await store.semesterSafeUntil()).toBeNull();
+      await store.setSemesterSafeUntil("2027-01-04T22:00:00Z");
+      expect(await store.semesterSafeUntil()).toBe("2027-01-04T22:00:00Z");
+      await store.setSemesterSafeUntil(null);
+      expect(await store.semesterSafeUntil()).toBeNull();
+    });
+
     it("refuses to decide a type that is not in the queue", async () => {
       const store = await make({ seeded: ["Seminar"], uses: uses("Mälumäng", "u1") });
       expect(await store.decideEventType("Mälumäng", "approved")).toBe(false);
