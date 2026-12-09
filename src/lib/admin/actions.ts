@@ -4,29 +4,37 @@
  * the store writes with the admin's own session under row level security, never the secret key.
  */
 import { createClient } from "@/lib/supabase/server";
+import { hasSupabaseEnv } from "@/lib/supabase/env";
 import type { ClassRule } from "@/lib/rooms/classes";
 import {
   handleClassRules,
   handleDecideEventType,
   handleEventTypeQueue,
+  handleGetSemesterSafeUntil,
   handleListRooms,
   handleSaveClassRule,
   handleSetRoomCapacity,
   handleSetRoomOverrides,
+  handleSetSemesterSafeUntil,
   NotConfiguredError,
   type AdminDeps,
 } from "./server";
-import type { AdminStore, RoomOverrides } from "./store";
+import type { RoomOverrides } from "./store";
+import { createSupabaseAdminStore } from "./supabase-store";
 
 async function deps(): Promise<AdminDeps> {
+  if (!hasSupabaseEnv()) {
+    return {
+      userId: async () => null,
+      store: () => {
+        throw new NotConfiguredError("No Supabase settings on the server");
+      },
+    };
+  }
   const client = await createClient();
   return {
     userId: async () => (await client.auth.getClaims()).data?.claims?.sub ?? null,
-    store: (): AdminStore => {
-      // PLACEHOLDER(#72, #69, #87): the Supabase adapter needs the admins list and is_admin(), the
-      // rooms.capacity_override column and the event type reviews; it must pass adminStoreContract.
-      throw new NotConfiguredError("The admin tables (#72, #69, #87) do not exist yet");
-    },
+    store: () => createSupabaseAdminStore(client),
   };
 }
 
@@ -56,4 +64,13 @@ export async function saveRoomClassRule(asioClass: string, rule: ClassRule) {
 
 export async function setRoomOverrides(code: string, overrides: RoomOverrides) {
   return handleSetRoomOverrides(await deps(), code, overrides);
+}
+
+export async function getSemesterSafeUntil() {
+  return handleGetSemesterSafeUntil(await deps());
+}
+
+/** `at`: the UTC instant of the Tallinn midnight of the first warned day, or null to clear it. */
+export async function setSemesterSafeUntil(at: string | null) {
+  return handleSetSemesterSafeUntil(await deps(), at);
 }
