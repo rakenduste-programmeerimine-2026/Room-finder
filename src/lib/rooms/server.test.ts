@@ -5,7 +5,7 @@ import { createMemoryRoomStore } from "./memory-store";
 
 // "server-only" throws outside a React Server environment; Vitest is neither.
 vi.mock("server-only", () => ({}));
-const { NotConfiguredError, handleRefresh, roomStore, syncRoomsIfDueAfter } = await import("./server");
+const { NotConfiguredError, handleRefresh, handleSyncState, roomStore, syncRoomsIfDueAfter } = await import("./server");
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -43,6 +43,34 @@ describe("handleRefresh", () => {
     const store = createMemoryRoomStore(Array.from({ length: 4 }, (_, i) => ({ code: `DEMO-${i}`, asioId: String(i), capacity: 30, restricted: false, active: true, asioClass: null })));
     const result = await handleRefresh({ userId: async () => "u1", store: () => store, fetchRoomList: async () => list, now: at });
     expect(result).toEqual({ ok: false, error: "ASIO ruumide nimekiri tundub poolik, seega jäeti see kasutamata. Proovi homme uuesti." });
+  });
+});
+
+describe("handleSyncState (#94)", () => {
+  it("reads the state without a session and without starting a sync", async () => {
+    const store = createMemoryRoomStore();
+    await handleRefresh({ userId: async () => "u1", store: () => store, fetchRoomList: async () => list, now: at });
+    const fetchRoomList = vi.fn();
+    expect(await handleSyncState({ store: () => store, now: () => "2026-11-29T12:00:00Z" })).toEqual({
+      ok: true,
+      state: { lastSyncedAt: "2026-11-29T10:00:00Z", nextRefreshAt: "2026-11-30T10:00:00Z" },
+    });
+    expect(fetchRoomList).not.toHaveBeenCalled();
+  });
+
+  it("answers not known while there is no secret key in the server environment (#57)", async () => {
+    vi.stubEnv("SUPABASE_SECRET_KEY", "");
+    expect(await handleSyncState()).toEqual({ ok: true, state: null });
+  });
+
+  it("answers a failed read with an Estonian message and logs the details", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const store = { ...createMemoryRoomStore(), state: async () => { throw new Error("db down"); } };
+    expect(await handleSyncState({ store: () => store })).toEqual({
+      ok: false,
+      error: "Ruumide nimekirja uuendamise aega ei õnnestunud lugeda.",
+    });
+    expect(log).toHaveBeenCalledWith("Room sync state read failed", expect.any(Error));
   });
 });
 
