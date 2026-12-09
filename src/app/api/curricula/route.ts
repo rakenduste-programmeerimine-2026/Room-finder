@@ -1,17 +1,30 @@
 /**
  * GET /api/curricula (#48): ASIO's curriculum catalogue for the picker, as the
  * `Curricula` port's groups. Needs the browser's anonymous session, like the
- * other reads (#40). ASIO gives no institute or building (#48 Decisions:
- * "\"teadmata\" now, admins fill later (Recommended)"), and a group's courses
- * come from the typed course search instead ("Typed course search").
+ * other reads (#40). ASIO gives no university, institute or building (#48): the
+ * first two come from `curriculum_institutes` (#118), the building stays
+ * "teadmata". A group's courses come from the typed course search instead
+ * (#48 Decisions: "Typed course search").
  */
 import type { AsioGroup } from "@/app/_ports/ports";
 import { catalogueGroups } from "@/lib/asio/catalogue-server";
+import { byCode, instituteOf, UNKNOWN, type InstituteRow, type Place } from "@/lib/curricula/institutes";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
-/** PLACEHOLDER(#73): until admins fill a table by code prefix. */
-const UNKNOWN = "teadmata";
+type Client = Awaited<ReturnType<typeof createClient>>;
+
+/** The table's rows; none if it cannot be read, so the picker still works with "teadmata" (#118). */
+async function places(supabase: Client): Promise<Map<string, Place>> {
+  try {
+    const { data, error } = await supabase.from("curriculum_institutes").select("code, university, institute");
+    if (error) throw error;
+    return byCode(data satisfies InstituteRow[]);
+  } catch (error) {
+    console.error("Curriculum institutes could not be read", error);
+    return new Map();
+  }
+}
 
 export async function GET(): Promise<Response> {
   await connection(); // per request: it reads the session, so it is never prerendered at build time
@@ -20,13 +33,13 @@ export async function GET(): Promise<Response> {
     return Response.json({ error: "Seanss puudub. Laadi leht uuesti." }, { status: 401 });
   }
   try {
-    const groups: AsioGroup[] = (await catalogueGroups()).map((group) => ({
+    const [catalogue, rows] = await Promise.all([catalogueGroups(), places(supabase)]);
+    const groups: AsioGroup[] = catalogue.map((group) => ({
       asioId: group.code,
       name: group.name,
       programmeCode: group.programmeCode,
-      university: "TLÜ",
+      ...instituteOf(group.programmeCode, rows),
       building: UNKNOWN,
-      institute: UNKNOWN,
       degreeLevel: group.degreeLevel,
       programme: group.programme,
       ...(group.specialisation ? { specialisation: group.specialisation } : {}),
