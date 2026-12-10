@@ -49,7 +49,8 @@ beforeEach(async () => {
   await db.exec(`
     delete from public.searches;
     delete from public.rooms;
-    update public.room_sync_state set approved_event_types = '{}', rejected_event_types = '{}' where id;
+    update public.room_sync_state
+      set approved_event_types = '{}', rejected_event_types = '{}', default_event_types = '{}' where id;
     insert into public.rooms (code, capacity, event_types) values ('A-543', 30, '{Seminar}');
   `);
   await addSearches(USER_A, "Töötuba", "Töötuba", "Häkaton", "seminar", "Mälumäng", "Mälumäng");
@@ -89,6 +90,14 @@ describe("event_type_review_queue()", () => {
       ["Häkaton", 3],
       ["Töötuba", 2],
     ]);
+  });
+
+  it("never lists a default type (#124), in any spelling", async () => {
+    await actAsAdmin(db);
+    await db.exec("update public.room_sync_state set default_event_types = '{töötuba}' where id");
+    expect(await queue()).toEqual([["Häkaton", 3]]);
+    await asAdmin();
+    expect(await decide("Töötuba", "approved")).toBe(false);
   });
 
   it("returns only the aggregate columns event_type and user_count", async () => {
