@@ -1,8 +1,8 @@
 -- SAMPLE DATA. NOT REAL ASIO OR TALLINN UNIVERSITY DATA.
 --
--- Fictional rooms for development, tests and the hosted project until the real
--- room catalogue is filled (docs/data-model.md, Q9). Every code starts with
--- "DEMO-" so it cannot be mistaken for a real room.
+-- Fictional rooms for development and tests only (docs/data-model.md, Q9): never
+-- push them to the hosted project, whose rooms come from ASIO (#124). Every code
+-- starts with "DEMO-" so it cannot be mistaken for a real room.
 --
 -- Users, groups and searches are not seeded: users come from anonymous sign-in.
 -- Idempotent: running it again updates the sample rooms instead of failing.

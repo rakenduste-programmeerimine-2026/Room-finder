@@ -77,6 +77,7 @@ export type Database = {
         Row: {
           approved_event_types: string[]
           created_at: string
+          default_event_types: string[]
           id: boolean
           last_attempt_at: string | null
           last_synced_at: string | null
@@ -88,6 +89,7 @@ export type Database = {
         Insert: {
           approved_event_types?: string[]
           created_at?: string
+          default_event_types?: string[]
           id?: boolean
           last_attempt_at?: string | null
           last_synced_at?: string | null
@@ -98,6 +100,7 @@ export type Database = {
         Update: {
           approved_event_types?: string[]
           created_at?: string
+          default_event_types?: string[]
           id?: boolean
           last_attempt_at?: string | null
           last_synced_at?: string | null

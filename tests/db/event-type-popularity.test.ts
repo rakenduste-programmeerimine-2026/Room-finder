@@ -18,7 +18,10 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await actAsAdmin(db);
-  await db.exec("delete from public.searches; delete from public.rooms");
+  // The migrations add five default types (#124); each test starts without them.
+  await db.exec(
+    "delete from public.searches; delete from public.rooms; update public.room_sync_state set default_event_types = '{}' where id",
+  );
 });
 
 const WINDOWS = JSON.stringify([
@@ -96,6 +99,15 @@ describe("event_type_popularity()", () => {
       await actAsAdmin(db);
       await db.exec("update public.room_sync_state set approved_event_types = '{}' where id");
     }
+  });
+
+  it("lists a default type like a room's type: to everyone, with count 0 before its first use (#124)", async () => {
+    await actAsAdmin(db);
+    await db.exec("update public.room_sync_state set default_event_types = '{häkaton,koosolek,seminar}' where id");
+    expect(await rows(USER_C)).toEqual([["Koosolek", 3], ["Seminar", 0], ["häkaton", 0]]);
+    await actAsAdmin(db);
+    await addSearches(USER_A, ["Häkaton"]);
+    expect(await rows(USER_C)).toEqual([["Koosolek", 3], ["Häkaton", 1], ["Seminar", 0]]);
   });
 
   it("returns only the aggregate columns event_type and use_count", async () => {

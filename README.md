@@ -53,11 +53,11 @@ ainult tema enda gruppe ja otsinguid. Andmemudel: [`docs/data-model.md`](docs/da
 | `searches`     | Otsingu sisendite koopia, staatus ja tulemus (tulemuse kirjutab server) |
 | `room_sync_state` | Üks rida: ruuminimekirja viimane sünk ja katse; ainult server (#53) |
 
-Pilveprojektis on praegu **näidisruumid koodidega `DEMO-…`**
-([`supabase/seed.sql`](supabase/seed.sql)). Päris ruumide kataloogi toob ASIO
-ruuminimekirja sünkroonimine (#54, veel liitmata; andmebaasi pool #53:
-`apply_room_sync()`); näidisruume see ei puuduta. Need lülitatakse hiljem
-eraldi migratsiooniga välja, kui päris sünk on pilves õnnestunud.
+Näidisruumid koodidega `DEMO-…` ([`supabase/seed.sql`](supabase/seed.sql))
+on ainult kohalikuks arenduseks. Pilveprojekti ruumide kataloogi toob ASIO
+ruuminimekirja sünkroonimine (#54; andmebaasi pool #53: `apply_room_sync()`).
+Migratsioon `20261210120000_remove_demo_rooms.sql` kustutas näidisruumid
+pilvest ja jättis viis vaikimisi ürituse tüüpi (#124).
 
 Kui `.env.local` on olemas, loeb rakendus ruume, ürituse tüüpe ja ruumigruppe
 päris Supabase'ist ning otsing (#23) käib päris serveri kaudu; ilma selleta jääb
@@ -150,7 +150,7 @@ Enne PR-i liitmist, sest liitmine deploy'b:
 ```bash
 npx supabase login
 npm run db:link                     # vali tiimi projekt
-npm run db:push -- --include-seed   # migratsioonid + DEMO-ruumid (seed on idempotentne)
+npm run db:push                     # ainult migratsioonid: seed (DEMO-ruumid) on vaid arenduseks (#124)
 npm run db:types                    # uuendab src/lib/supabase/database.types.ts
 ```
 
