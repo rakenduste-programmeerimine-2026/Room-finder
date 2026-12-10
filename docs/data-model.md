@@ -8,7 +8,7 @@ The database stores four things:
 
 | Table | What it holds | Who writes |
 |---|---|---|
-| `rooms` | The room catalogue: code, capacity (null when unknown), teaching flag, name aliases, acquisition complexity class, suitable event types, and from ASIO the room id, the usage restriction and whether ASIO still lists it. | Seed data; ASIO's room list through `apply_room_sync()` (#53; the backend's sync #54, not merged yet). Clients only read. |
+| `rooms` | The room catalogue: code, capacity (null when unknown), teaching flag, name aliases, acquisition complexity class, suitable event types, and from ASIO the room id, the usage restriction and whether ASIO still lists it. | ASIO's room list through `apply_room_sync()` (#53, #54); seed data in development only (#124). Clients only read. |
 | `room_sync_state` | One row: when the room list was last synced and last attempted (#53), and the admin-set start of the next-semester warning (#82). | Server code only, through `claim_room_sync_attempt()` and `apply_room_sync()`; the warning date by the service role (admins after #72). Clients have no table access; anyone may read the warning date through `get_semester_safe_until()`. |
 | `saved_groups` | A user's saved, named and ranked groups: room groups (1.1) and curriculum and course groups (1.3). | The owner (`auth.uid()`). |
 | `searches` | One search: a snapshot of every input (rooms, complexity weights, event type, nested time windows, curricula, CSV file name) and its status and result. | The owner creates it; the server code writes the status and the result. |
@@ -198,11 +198,11 @@ Index: `(owner_id, created_at desc)` for "my searches". `event_type_popularity()
 
 ### 4.4 Function `event_type_popularity()`
 
-`returns table (event_type text, use_count bigint)`, `language sql`, `stable`, `security definer`, `set search_path = ''`. No parameters. It counts `searches.event_type` across all users (grouped by `lower()`, showing the most common spelling) and adds every `rooms.event_types` value with count 0, so that seeded types such as `koosolek` exist before the first search. Inactive rooms count too (the user's decision, #53: "loeb seed'i tüüpe kõigist ruumidest (ka mitteaktiivsetest)"). Ordered by `use_count desc, event_type`. It never returns ids, owners, names or times.
+`returns table (event_type text, use_count bigint)`, `language sql`, `stable`, `security definer`, `set search_path = ''`. No parameters. It counts `searches.event_type` across all users (grouped by `lower()`, showing the most common spelling) and adds every `rooms.event_types` and `room_sync_state.default_event_types` value with count 0, so that seeded types such as `koosolek` exist before the first search (#124: the default list keeps them once the sample rooms are gone). Inactive rooms count too (the user's decision, #53: "loeb seed'i tüüpe kõigist ruumidest (ka mitteaktiivsetest)"). Ordered by `use_count desc, event_type`. It never returns ids, owners, names or times.
 
 `event_type` is free text, so a type typed by one user must not leak to others (**Unconfirmed decision**, Q12). A type is returned only when it is:
 
-- seeded (in `rooms.event_types`), or
+- seeded (in `rooms.event_types` or `room_sync_state.default_event_types`), or
 - approved by an admin (`room_sync_state.approved_event_types`, 4.9), or
 - used by the caller (`owner_id = auth.uid()`).
 
@@ -233,6 +233,7 @@ The fourth table (#53). The room list is refreshed lazily, at most once a day fo
 | `last_attempt_at` | `timestamptz` | null | – | Set by `claim_room_sync_attempt()`. |
 | `approved_event_types` | `text[]` | not null | `'{}'` | Event types an admin approved (#87, 4.9), as `lower(btrim(event_type))`. Shared with everyone. |
 | `rejected_event_types` | `text[]` | not null | `'{}'` | Event types an admin rejected (#87, 4.9), same keys. Never shared, never queued again. |
+| `default_event_types` | `text[]` | not null | `'{}'` | Event types every user is offered, read like `rooms.event_types` (seeded: no approval, never queued; #124). The migration sets kaitsmine, koosolek, loeng, seminar, töötuba. Same element rules as `rooms.event_types` (`is_valid_label_array(…, 60, 20)`). Changed only by a migration (**Unconfirmed**). |
 | `semester_safe_until` | `timestamptz` | null | – | The admin-set start of the next-semester warning (#82, #20 Decisions: "Admin sets a date"): the UTC instant of Tallinn midnight on the first day that gets the warning. Null = not set, the fallback rule in `src/lib/semester/` applies. Not checked to be a Tallinn midnight; the backend rounds a time of day down (#20, **Unconfirmed**). Written by an admin through `set_semester_safe_until()` (#72, 4.8), or by the service role directly. Kept in this one-row table instead of a new one (**Unconfirmed**). |
 
 Row level security is on with no policies, and `anon` and `authenticated` have no privileges. The functions below are `security definer`, `set search_path = ''`, and only `service_role` may execute them (`revoke … from public, anon, authenticated`), except `get_semester_safe_until()` and the admin function in 4.8.
@@ -251,7 +252,7 @@ Applies one sync, planned by the backend (`RoomSyncPlan` in `src/lib/rooms/plan.
 4. `upserts`: `{ code, asioId, capacity (integer or null), restricted, asioClass? (text or null), asioRestricted? (boolean) }`, inserted or updated by `code` with `active = true`. Only `asio_id`, `capacity`, `restricted`, `active`, `asio_class` and `asio_restricted` are written, never the overrides. `asioClass: null` clears the class; an upsert without `asioClass` or `asioRestricted` keeps the stored value, and a new row gets null (#69, **Unconfirmed**). The plan's optional `complexity` is ignored (4.1).
 5. `room_sync_state.last_synced_at = p_synced_at where id` (not `last_attempt_at`). The `where id` was added by `20261202120000_fix_apply_room_sync_where.sql` (#67, see section 6).
 
-Rows the plan does not name, such as the seed `DEMO-` rooms, stay as they are (#54 plan.ts: "Rows without an ASIO id are left alone"). **Unconfirmed:** a plan of the wrong shape, or a code or ASIO id twice in `upserts`, is rejected with an error; an unknown code in `release` or `deactivate` changes nothing; other keys such as `counts` are ignored; any failing row rolls the whole sync back. Same privileges as 4.6.
+Rows the plan does not name, such as hand-added rooms (and the seed `DEMO-` rooms in development), stay as they are (#54 plan.ts: "Rows without an ASIO id are left alone"). **Unconfirmed:** a plan of the wrong shape, or a code or ASIO id twice in `upserts`, is rejected with an error; an unknown code in `release` or `deactivate` changes nothing; other keys such as `counts` are ignored; any failing row rolls the whole sync back. Same privileges as 4.6.
 
 ### 4.8 Admins and `is_admin()`
 
@@ -269,7 +270,7 @@ A new event type reaches everyone's suggestions only after an admin approves it 
 
 All four functions are `security definer`, `set search_path = ''`, check `is_admin()` themselves (`insufficient_privilege` "admins only" otherwise), and are executable by `authenticated` only. They return aggregates or keys, never owners or searches.
 
-- `event_type_review_queue() returns table (event_type text, user_count bigint)`: types used by at least 2 different owners, grouped by `lower(btrim())`, not seeded and not decided; the most used spelling (`mode()`; ties are up to Postgres), most users first, then by spelling. Backend: `AdminStore.eventTypeQueue()`.
+- `event_type_review_queue() returns table (event_type text, user_count bigint)`: types used by at least 2 different owners, grouped by `lower(btrim())`, not seeded (rooms or the default list, #124) and not decided; the most used spelling (`mode()`; ties are up to Postgres), most users first, then by spelling. Backend: `AdminStore.eventTypeQueue()`.
 - `decide_event_type(p_event_type text, p_decision text) returns boolean`: `'approved'` or `'rejected'` (anything else is an error); matched case-insensitively and trimmed. False when the type is not in the queue. Backend: `AdminStore.decideEventType()`.
 - `undo_event_type_decision(p_event_type text) returns boolean`: removes the decision, so the type is not shared and returns to the queue if 2+ owners still use it. False when it was not decided. Asked for by the database & quality role; the backend's port has no action for it yet (**Unconfirmed**).
 - `event_type_decisions() returns table (event_type text, decision text)`: the decided keys, for taking one back.
@@ -489,7 +490,7 @@ The database only checks that `result` is a JSON object; its content belongs to 
 
 | Data | Source |
 |---|---|
-| `rooms` | Development: `supabase/seed.sql` (sample rooms marked as sample data, fictional codes allowed). Production (decided in #54, the backend's sync not merged yet): ASIO's room list, synced lazily when it is 30 days old or a semester start has passed, plus a user's refresh at most once per 24 h (#54 Decisions). The database side is built (#53): the columns in 4.1, `room_sync_state` and the functions in 4.6 and 4.7. The seed `DEMO-` rooms stay active until a later migration turns them off once a real sync has run in the hosted project (follow-up). ~~Open question; working assumption a versioned data migration or a server-side upsert with the service role~~. |
+| `rooms` | Development: `supabase/seed.sql` (sample rooms marked as sample data, fictional codes allowed). Production (decided in #54, the backend's sync not merged yet): ASIO's room list, synced lazily when it is 30 days old or a semester start has passed, plus a user's refresh at most once per 24 h (#54 Decisions). The database side is built (#53): the columns in 4.1, `room_sync_state` and the functions in 4.6 and 4.7. The seed `DEMO-` rooms are development data only: `20261210120000_remove_demo_rooms.sql` deleted them from the hosted project (#124 Decisions: "delete by migration"), and the seed is no longer pushed there. ~~Open question; working assumption a versioned data migration or a server-side upsert with the service role~~. |
 | `saved_groups` | The user, through the frontend (directly with RLS or through backend Server Actions, backend decision). |
 | `searches` inputs | The user (1.1–1.3) and the backend (1.4: parsed CSV into `time_windows`, `csv_filename`). |
 | `searches.status`, `result`, `error` | The backend with the service role, after the scraper and the solver run (decided in #23, not merged yet): `error` holds a short Estonian message (#23 Decisions: "Estonian text"), and a search still running 300 s after it started is shown as failed ("Tighten + stuck rule"). **Unconfirmed** (#23): the atomic claim, and that the 300 s count from the last change and cover pending searches too. The server-only client exists (`createAdminClient()`, #57), and `searches.started_at` (#57) now records the real start, which a rename no longer resets; the backend's stuck rule still counts from `updated_at` until it switches to `coalesce(started_at, created_at)` (follow-up for the role that owns it). |
