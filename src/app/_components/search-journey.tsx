@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "react-toastify";
+import { NEW_SEARCH_EVENT } from "@/app/_lib/new-search";
 import { COMPOSING, GIVE_UP_MS, nextRun, POLL_MS, type SearchEvent, type SearchRun } from "@/app/_lib/search-run";
 import { toUtcInstant } from "@/app/_lib/time/tallinn";
 import { useBackend } from "@/app/_ports/backend";
@@ -23,7 +24,7 @@ export function failedMessage(error: string): string {
 /**
  * The search journey (docs/automata/search-journey.md): the form, the loading
  * screen and the result. The form is only hidden while the others are shown, so
- * "Muuda sisendeid" finds every input; "Uus otsing" mounts a new, empty form.
+ * "Muuda sisendeid" finds every input; "Uus otsing", here or in the header (#122), mounts a new, empty form.
  */
 export function SearchJourney() {
   const backend = useBackend();
@@ -86,10 +87,16 @@ export function SearchJourney() {
     );
   };
   const back = () => send({ type: "back" });
-  const startOver = () => {
-    back();
+  const startOver = useCallback(() => {
+    send({ type: "back" });
     setFormKey((key) => key + 1);
-  };
+  }, [send]);
+
+  // The header's logo, title and "Uus otsing" start over from any view, an editor included (#122).
+  useEffect(() => {
+    window.addEventListener(NEW_SEARCH_EVENT, startOver);
+    return () => window.removeEventListener(NEW_SEARCH_EVENT, startOver);
+  }, [startOver]);
 
   return (
     <>

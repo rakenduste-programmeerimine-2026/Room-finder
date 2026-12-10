@@ -49,13 +49,14 @@ export function RankedRoomList({ codes, catalog, attendees, ...list }: RankedRoo
         const room = catalog.get(code);
         return (
           <>
+            {/* The tags sit under the code, so they never squeeze it (#121). */}
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="font-semibold">{code}</span>
+              <span className="font-semibold whitespace-nowrap">{code}</span>
               <span className="truncate text-xs text-ink-muted">
                 {room ? room.aliases.join(" · ") : "Ruumi ei leitud kataloogist"}
               </span>
+              {room && <span className="mt-1"><RoomTags room={room} attendees={attendees} /></span>}
             </span>
-            {room && <RoomTags room={room} attendees={attendees} />}
           </>
         );
       }}

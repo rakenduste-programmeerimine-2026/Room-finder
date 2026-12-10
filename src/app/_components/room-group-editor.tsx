@@ -130,11 +130,12 @@ export function RoomGroupEditor({ catalog, group, groups, attendees, onSaved, on
               const added = codes.includes(room.code);
               return (
                 <li key={room.code} className={`flex items-center gap-3 px-3 py-2 ${added ? "bg-subtle" : "bg-page"}`}>
+                  {/* The tags sit under the code, so they never squeeze it (#121). */}
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="font-semibold">{room.code}</span>
+                    <span className="font-semibold whitespace-nowrap">{room.code}</span>
                     <span className="truncate text-xs text-ink-muted">{room.aliases.join(" · ")}</span>
+                    <span className="mt-1"><RoomTags room={room} attendees={attendees} /></span>
                   </span>
-                  <RoomTags room={room} attendees={attendees} />
                   {added ? (
                     <span className="w-20 text-center text-sm text-interactive">Grupis</span>
                   ) : (
