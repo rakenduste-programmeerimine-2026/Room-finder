@@ -31,23 +31,23 @@ describe("GET /api/curricula", () => {
     ]);
   });
 
-  it("answers the groups in the port's terms, with TLÜ and 'teadmata' for what ASIO does not give", async () => {
+  it("answers the groups in the port's terms, with TLÜ, 'Peamaja' and 'teadmata' for what ASIO does not give, never cached in the browser (#120)", async () => {
     const response = await GET();
     expect(response.status).toBe(200);
-    expect(response.headers.get("Cache-Control")).toBe("private, max-age=3600");
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     expect((await response.json()).groups).toEqual([
       {
-        asioId: "DEMOB_alfa-1", name: "Demo (Alfa) 1. õ.-a.", programmeCode: "DEMOB", university: "TLÜ", building: "teadmata",
+        asioId: "DEMOB_alfa-1", name: "Demo (Alfa) 1. õ.-a.", programmeCode: "DEMOB", university: "TLÜ", building: "Peamaja",
         institute: "teadmata", degreeLevel: "Magistriõpe", programme: "Demo", specialisation: "Alfa", courses: [],
       },
       {
-        asioId: "A-DEMO", name: "A-DEMO", programmeCode: "A-DEMO", university: "TLÜ", building: "teadmata",
+        asioId: "A-DEMO", name: "A-DEMO", programmeCode: "A-DEMO", university: "TLÜ", building: "Peamaja",
         institute: "teadmata", degreeLevel: "Magistriõpe", programme: "A-DEMO", courses: [],
       },
     ]);
   });
 
-  it("gives each group the university and institute of its programme code or that code's base (#118)", async () => {
+  it("gives each group the university and institute of its programme code or that code's base (#118), and their building (#120)", async () => {
     table.answer = {
       data: [
         { code: "DEMOB", university: "TLÜ", institute: "Digitehnoloogiate instituut" },
@@ -58,8 +58,8 @@ describe("GET /api/curricula", () => {
     const groups = (await (await GET()).json()).groups;
     expect(groups.map((g: { university: string; institute: string; building: string }) => [g.university, g.institute, g.building]))
       .toEqual([
-        ["TLÜ", "Digitehnoloogiate instituut", "teadmata"],
-        ["Tallinna Ülikooli kolledž", "Haapsalu kolledž", "teadmata"],
+        ["TLÜ", "Digitehnoloogiate instituut", "Peamaja"],
+        ["Tallinna Ülikooli kolledž", "Haapsalu kolledž", "Haapsalu kolledž"],
       ]);
   });
 
